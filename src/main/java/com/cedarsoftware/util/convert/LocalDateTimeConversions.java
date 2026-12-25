@@ -1,6 +1,11 @@
 package com.cedarsoftware.util.convert;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.MonthDay;
+import java.time.Year;
+import java.time.YearMonth;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
@@ -30,6 +35,32 @@ final class LocalDateTimeConversions {
     static ZonedDateTime toZonedDateTime(Object from, Converter converter) {
         LocalDateTime ldt = (LocalDateTime) from;
         return ZonedDateTime.of(ldt, converter.getOptions().getZoneId());
+    }
+
+    // The types that hold no zone, directly: through a ZonedDateTime, a time the Converter's zone skipped was moved
+
+    static LocalDate toLocalDate(Object from, Converter converter) {
+        return ((LocalDateTime) from).toLocalDate();
+    }
+
+    static LocalTime toLocalTime(Object from, Converter converter) {
+        return ((LocalDateTime) from).toLocalTime();
+    }
+
+    static java.sql.Date toSqlDate(Object from, Converter converter) {
+        return java.sql.Date.valueOf(((LocalDateTime) from).toLocalDate());
+    }
+
+    static Year toYear(Object from, Converter converter) {
+        return Year.from((LocalDateTime) from);
+    }
+
+    static YearMonth toYearMonth(Object from, Converter converter) {
+        return YearMonth.from((LocalDateTime) from);
+    }
+
+    static MonthDay toMonthDay(Object from, Converter converter) {
+        return MonthDay.from((LocalDateTime) from);
     }
 
     static String toString(Object from, Converter converter) {

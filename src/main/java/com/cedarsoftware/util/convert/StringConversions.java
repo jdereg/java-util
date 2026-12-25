@@ -770,11 +770,8 @@ final class StringConversions {
             }
             else {
                 try {
-                    ZonedDateTime zdt = DateUtilities.parseDate(monthDay, converter.getOptions().getZoneId(), true);
-                    if (zdt == null) {
-                        return null;
-                    }
-                    return MonthDay.of(zdt.getMonthValue(), zdt.getDayOfMonth());
+                    LocalDateTime local = parseLocal(monthDay, converter);
+                    return local == null ? null : MonthDay.from(local);
                 } catch (Exception ex) {
                     throw new IllegalArgumentException("Unable to extract Month-Day from string: " + monthDay, ex);
                 }
@@ -800,11 +797,8 @@ final class StringConversions {
             return YearMonth.parse(yearMonth);
         } catch (DateTimeParseException e) {
             try {
-                ZonedDateTime zdt = DateUtilities.parseDate(yearMonth, converter.getOptions().getZoneId(), true);
-                if (zdt == null) {
-                    return null;
-                }
-                return YearMonth.of(zdt.getYear(), zdt.getMonthValue());
+                LocalDateTime local = parseLocal(yearMonth, converter);
+                return local == null ? null : YearMonth.from(local);
             } catch (Exception ex) {
                 throw new IllegalArgumentException("Unable to extract Year-Month from string: " + yearMonth, ex);
             }
@@ -884,8 +878,8 @@ final class StringConversions {
             return java.sql.Date.valueOf(zdt.toLocalDate());
         } catch (DateTimeParseException e) {
             // If not ISO 8601, try other formats using DateUtilities
-            ZonedDateTime zdt = DateUtilities.parseDate(dateStr, converter.getOptions().getZoneId(), true);
-            return zdt == null ? null : java.sql.Date.valueOf(zdt.toLocalDate());
+            LocalDateTime local = parseLocal(dateStr, converter);
+            return local == null ? null : java.sql.Date.valueOf(local.toLocalDate());
         }
     }
 
@@ -1017,11 +1011,8 @@ final class StringConversions {
         if (number != null) {
             return number;
         }
-        ZonedDateTime zdt = parseZoned(from, converter);
-        if (zdt == null) {
-            return null;
-        }
-        return zdt.toLocalDate();
+        LocalDateTime local = parseLocal((String) from, converter);
+        return local == null ? null : local.toLocalDate();
     }
 
     static LocalDateTime toLocalDateTime(Object from, Converter converter) {
@@ -1029,11 +1020,7 @@ final class StringConversions {
         if (number != null) {
             return number;
         }
-        ZonedDateTime zdt = parseZoned(from, converter);
-        if (zdt == null) {
-            return null;
-        }
-        return zdt.toLocalDateTime();
+        return parseLocal((String) from, converter);
     }
 
     static LocalTime toLocalTime(Object from, Converter converter) {
@@ -1045,11 +1032,8 @@ final class StringConversions {
         try {
             return LocalTime.parse(str);
         } catch (Exception e) {
-            ZonedDateTime zdt = parseZoned(str, converter);
-            if (zdt == null) {
-                return null;
-            }
-            return zdt.toLocalTime();
+            LocalDateTime local = parseLocal(str, converter);
+            return local == null ? null : local.toLocalTime();
         }
     }
 
@@ -1120,6 +1104,25 @@ final class StringConversions {
     /** The date-time text names, read by DateUtilities, for a caller that has already ruled out number text. */
     private static ZonedDateTime parseZoned(Object from, Converter converter) {
         return DateUtilities.parseDate((String) from, converter.getOptions().getZoneId(), true);
+    }
+
+    /**
+     * The date and time as {@code text} writes them, for the types that hold no zone. Text that names no zone is read
+     * in UTC, whose clocks never skip an hour: read in the Converter's zone, a time that zone skipped was moved out of
+     * the gap -- "2026-03-08T02:30" was 03:30 in New York, "2011-12-30" was the 31st in Apia. Digits that are epoch
+     * milliseconds, not a date, are that instant's local time in the Converter's zone.
+     */
+    private static LocalDateTime parseLocal(String text, Converter converter) {
+        ZonedDateTime zdt = DateUtilities.parseDate(text, ZoneOffset.UTC, true);
+        if (zdt == null) {
+            return null;
+        }
+        // No eight-digit date is as many milliseconds from 1970 as its digits say
+        String digits = asciiDigits(text);      // epoch milliseconds are read in the digits of any script
+        if (numberTextKind(digits) != NOT_A_NUMBER && zdt.toInstant().toEpochMilli() == Long.parseLong(digits.trim())) {
+            return zdt.withZoneSameInstant(converter.getOptions().getZoneId()).toLocalDateTime();
+        }
+        return zdt.toLocalDateTime();
     }
 
     static ZoneId toZoneId(Object from, Converter converter) {
@@ -1269,11 +1272,9 @@ final class StringConversions {
             return Year.of(converter.convert(str, int.class));
         } catch (Exception e) {
             try {
-                ZonedDateTime zdt = toZonedDateTime(from, converter);
-                if (zdt == null) {
-                    return null;
-                }
-                return Year.of(zdt.getYear());
+                ZonedDateTime iso = isoZoned(str);      // "Z[Z]" too, which a ZonedDateTime reads and a LocalDate does not
+                LocalDateTime local = iso == null ? toLocalDateTime(from, converter) : iso.toLocalDateTime();
+                return local == null ? null : Year.from(local);
             } catch (Exception ex) {
                 throw new IllegalArgumentException("Unable to parse 4-digit year from '" + str + "'", e);
             }

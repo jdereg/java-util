@@ -1219,6 +1219,8 @@ public final class Converter {
         CONVERSION_DB.put(Calendar.class, java.sql.Date.class, CalendarConversions::toSqlDate);
         CONVERSION_DB.put(Timestamp.class, java.sql.Date.class, TimestampConversions::toSqlDate);
         CONVERSION_DB.put(Duration.class, java.sql.Date.class, DurationConversions::toSqlDate);
+        CONVERSION_DB.put(LocalDate.class, java.sql.Date.class, LocalDateConversions::toSqlDate);
+        CONVERSION_DB.put(LocalDateTime.class, java.sql.Date.class, LocalDateTimeConversions::toSqlDate);
         CONVERSION_DB.put(ZonedDateTime.class, java.sql.Date.class, ZonedDateTimeConversions::toSqlDate);
         CONVERSION_DB.put(Map.class, java.sql.Date.class, MapConversions::toSqlDate);
         CONVERSION_DB.put(String.class, java.sql.Date.class, StringConversions::toSqlDate);
@@ -1278,6 +1280,7 @@ public final class Converter {
         CONVERSION_DB.put(java.sql.Date.class, LocalDate.class, SqlDateConversions::toLocalDate);
         CONVERSION_DB.put(Calendar.class, LocalDate.class, CalendarConversions::toLocalDate);
         CONVERSION_DB.put(LocalDate.class, LocalDate.class, Converter::identity);
+        CONVERSION_DB.put(LocalDateTime.class, LocalDate.class, LocalDateTimeConversions::toLocalDate);
         CONVERSION_DB.put(ZonedDateTime.class, LocalDate.class, ZonedDateTimeConversions::toLocalDate);
         CONVERSION_DB.put(Duration.class, LocalDate.class, DurationConversions::toLocalDate);
         CONVERSION_DB.put(Map.class, LocalDate.class, MapConversions::toLocalDate);
@@ -1293,6 +1296,7 @@ public final class Converter {
         CONVERSION_DB.put(Timestamp.class, LocalDateTime.class, TimestampConversions::toLocalDateTime);
         CONVERSION_DB.put(Calendar.class, LocalDateTime.class, CalendarConversions::toLocalDateTime);
         CONVERSION_DB.put(LocalDateTime.class, LocalDateTime.class, Converter::identity);
+        CONVERSION_DB.put(LocalDate.class, LocalDateTime.class, LocalDateConversions::toLocalDateTime);
         CONVERSION_DB.put(ZonedDateTime.class, LocalDateTime.class, ZonedDateTimeConversions::toLocalDateTime);
         CONVERSION_DB.put(Duration.class, LocalDateTime.class, DurationConversions::toLocalDateTime);
         CONVERSION_DB.put(Map.class, LocalDateTime.class, MapConversions::toLocalDateTime);
@@ -1305,6 +1309,8 @@ public final class Converter {
         CONVERSION_DB.put(BigInteger.class, LocalTime.class, BigIntegerConversions::toLocalTime);
         CONVERSION_DB.put(BigDecimal.class, LocalTime.class, BigDecimalConversions::toLocalTime);
         CONVERSION_DB.put(LocalTime.class, LocalTime.class, Converter::identity);
+        CONVERSION_DB.put(LocalDate.class, LocalTime.class, LocalDateConversions::toLocalTime);
+        CONVERSION_DB.put(LocalDateTime.class, LocalTime.class, LocalDateTimeConversions::toLocalTime);
         CONVERSION_DB.put(ZonedDateTime.class, LocalTime.class, ZonedDateTimeConversions::toLocalTime);
         // the Calendar's own zone, as its other conversions: the bridge through ZonedDateTime applies the Converter's
         CONVERSION_DB.put(Calendar.class, LocalTime.class, CalendarConversions::toLocalTime);
@@ -1603,6 +1609,8 @@ public final class Converter {
         CONVERSION_DB.put(java.sql.Date.class, MonthDay.class, SqlDateConversions::toMonthDay);
         CONVERSION_DB.put(Calendar.class, MonthDay.class, CalendarConversions::toMonthDay);
         CONVERSION_DB.put(Timestamp.class, MonthDay.class, TimestampConversions::toMonthDay);
+        CONVERSION_DB.put(LocalDate.class, MonthDay.class, LocalDateConversions::toMonthDay);
+        CONVERSION_DB.put(LocalDateTime.class, MonthDay.class, LocalDateTimeConversions::toMonthDay);
         CONVERSION_DB.put(ZonedDateTime.class, MonthDay.class, ZonedDateTimeConversions::toMonthDay);
         CONVERSION_DB.put(String.class, MonthDay.class, StringConversions::toMonthDay);
         CONVERSION_DB.put(Map.class, MonthDay.class, MapConversions::toMonthDay);
@@ -1621,6 +1629,8 @@ public final class Converter {
         CONVERSION_DB.put(java.sql.Date.class, YearMonth.class, SqlDateConversions::toYearMonth);
         CONVERSION_DB.put(Calendar.class, YearMonth.class, CalendarConversions::toYearMonth);
         CONVERSION_DB.put(Timestamp.class, YearMonth.class, TimestampConversions::toYearMonth);
+        CONVERSION_DB.put(LocalDate.class, YearMonth.class, LocalDateConversions::toYearMonth);
+        CONVERSION_DB.put(LocalDateTime.class, YearMonth.class, LocalDateTimeConversions::toYearMonth);
         CONVERSION_DB.put(ZonedDateTime.class, YearMonth.class, ZonedDateTimeConversions::toYearMonth);
         CONVERSION_DB.put(String.class, YearMonth.class, StringConversions::toYearMonth);
         CONVERSION_DB.put(Map.class, YearMonth.class, MapConversions::toYearMonth);
@@ -1706,6 +1716,8 @@ public final class Converter {
         CONVERSION_DB.put(java.sql.Date.class, Year.class, SqlDateConversions::toYear);
         CONVERSION_DB.put(Calendar.class, Year.class, CalendarConversions::toYear);
         CONVERSION_DB.put(Timestamp.class, Year.class, TimestampConversions::toYear);
+        CONVERSION_DB.put(LocalDate.class, Year.class, LocalDateConversions::toYear);
+        CONVERSION_DB.put(LocalDateTime.class, Year.class, LocalDateTimeConversions::toYear);
         CONVERSION_DB.put(ZonedDateTime.class, Year.class, ZonedDateTimeConversions::toYear);
         CONVERSION_DB.put(String.class, Year.class, StringConversions::toYear);
         CONVERSION_DB.put(Map.class, Year.class, MapConversions::toYear);

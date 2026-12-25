@@ -1,14 +1,19 @@
 package com.cedarsoftware.util;
 
+import java.io.Serializable;
+import java.util.AbstractSet;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.ConcurrentModificationException;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.NavigableSet;
+import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
@@ -145,10 +150,7 @@ public class TrackingMap<K, V> implements Map<K, V> {
         if (map instanceof ConcurrentMap) {
             return new ConcurrentSet<>();
         }
-        // Pre-size for up to PRESIZE_LIMIT keys, with load-factor headroom (capacity = size/0.75 + 1), so
-        // tracking every key of a fully-read map that size never rehashes. A larger map's set grows as its keys
-        // are read: pre-sizing for a million entries allocated a 2M-slot table on the first get().
-        return new HashSet<>(Math.max(16, (int) (Math.min(map.size(), PRESIZE_LIMIT) / 0.75f) + 1));
+        return new ReadKeys(map.size());
     }
 
     /**
@@ -164,11 +166,11 @@ public class TrackingMap<K, V> implements Map<K, V> {
     }
 
     /**
-     * Records a read of {@code key}. A key already recorded is only looked up: a concurrent set's add() writes
+     * Records a read of {@code key}. A key already recorded in a concurrent set is only looked up: its add() writes
      * (locking a hash bin) even when the key is present, and re-reads of the same keys are the common case.
      */
     private void markRead(Object key) {
-        if (!readKeys.contains(key)) {
+        if (readKeys instanceof ReadKeys || !readKeys.contains(key)) {
             readKeys.add(key);
         }
     }
@@ -1053,5 +1055,209 @@ public class TrackingMap<K, V> implements Map<K, V> {
             markRead(result);
         }
         return result;
+    }
+
+    /**
+     * The keys read of a map that is neither concurrent nor compared by identity: a hash set, which finds a key as
+     * {@link HashSet} does, by hash and equals, and holds up to {@value #MOST} keys in one array, at most half full. A
+     * map is often read a few keys at a time and then let go, and a HashSet makes a map, a table, and a node for each
+     * key. Past {@value #MOST} keys a HashSet takes over, which keys made to share one hash do not slow down as much.
+     */
+    private static final class ReadKeys extends AbstractSet<Object> implements Serializable {
+        private static final int MOST = 256;
+        private static final Object NULL = new Object();
+        private final int mapSize;
+        private Object[] slots = new Object[32];           // null: a free slot; NULL: the null key
+        private int count;
+        private Set<Object> many;                          // once set, holds the keys in place of the slots
+
+        ReadKeys(int mapSize) {
+            this.mapSize = mapSize;
+        }
+
+        /** The slot that holds {@code key}, or the free one where it belongs, or -1 (see {@link #search}). */
+        private static int slotOf(Object key, Object[] slots) {
+            // The multiplication spreads hashes that differ in a few bits only, as those of similar names do
+            int slot = ((key.hashCode() * 0x9E3779B9) >>> 16) & (slots.length - 1);
+            Object held = slots[slot];
+            return held == key || held == null ? slot : search(key, slots, slot);
+        }
+
+        /**
+         * The search from {@code slot} on, for a key its first slot does not settle. Apart from slotOf(), which is
+         * small enough to be inlined without it. -1: other keys hold every slot. Only threads that read a map that is
+         * not synchronized at the same time can bring that about; they may lose a read, but must not search forever.
+         */
+        private static int search(Object key, Object[] slots, int slot) {
+            int hash = key.hashCode();
+            int mask = slots.length - 1;
+            for (int probes = 0; probes <= mask; probes++) {
+                Object held = slots[slot];
+                if (held == null || held == key || (held.hashCode() == hash && key.equals(held))) {
+                    return slot;
+                }
+                slot = (slot + 1) & mask;
+            }
+            return -1;
+        }
+
+        /** What keysUsed() returns can be serialized, and any release can read a HashSet. */
+        private Object writeReplace() {
+            return new HashSet<>(this);
+        }
+
+        private static Object mask(Object key) {
+            return key == null ? NULL : key;
+        }
+
+        private static Object unmask(Object held) {
+            return held == NULL ? null : held;
+        }
+
+        @Override
+        public boolean contains(Object key) {
+            if (many != null) {
+                return many.contains(key);
+            }
+            Object[] table = slots;
+            int slot = slotOf(mask(key), table);
+            return slot >= 0 && table[slot] != null;
+        }
+
+        @Override
+        public boolean add(Object key) {
+            if (many != null) {
+                return !many.contains(key) && many.add(key);        // most are there, and add() would write
+            }
+            Object[] table = slots;
+            int slot = slotOf(mask(key), table);
+            if (slot >= 0 && table[slot] != null) {
+                return false;
+            }
+            if (slot < 0) {
+                moveToHashSet(table);
+                return many.add(key);
+            }
+            table[slot] = mask(key);
+            if (++count > table.length / 2) {
+                if (count > MOST) {
+                    moveToHashSet(table);
+                } else {
+                    refill(table, 4 * table.length, -1);
+                }
+            }
+            return true;
+        }
+
+        /** Files the keys of {@code table}, but for the one in slot {@code except}, in a new array. */
+        private void refill(Object[] table, int length, int except) {
+            Object[] filled = new Object[length];
+            int filed = 0;
+            for (int i = 0; i < table.length; i++) {
+                if (i != except && table[i] != null) {
+                    filled[slotOf(table[i], filled)] = table[i];
+                    filed++;
+                }
+            }
+            slots = filled;
+            count = filed;
+        }
+
+        private void moveToHashSet(Object[] table) {
+            // Pre-size for up to PRESIZE_LIMIT keys, with load-factor headroom (capacity = size/0.75 + 1), so
+            // tracking every key of a fully-read map that size never rehashes. A larger map's set grows as its keys
+            // are read: pre-sizing for a million entries would allocate a 2M-slot table.
+            Set<Object> keys = new HashSet<>(Math.max(2 * MOST, (int) (Math.min(mapSize, PRESIZE_LIMIT) / 0.75f) + 1));
+            for (Object held : table) {
+                if (held != null) {
+                    keys.add(unmask(held));
+                }
+            }
+            many = keys;
+        }
+
+        @Override
+        public boolean remove(Object key) {
+            if (many != null) {
+                return many.remove(key);
+            }
+            Object[] table = slots;
+            int slot = slotOf(mask(key), table);
+            if (slot < 0 || table[slot] == null) {
+                return false;
+            }
+            // A key past its first slot is found by walking there from it, so the others are filed again
+            refill(table, table.length, slot);
+            return true;
+        }
+
+        @Override
+        public void clear() {
+            if (many != null) {
+                many.clear();
+            } else {
+                slots = new Object[slots.length];
+                count = 0;
+            }
+        }
+
+        @Override
+        public int size() {
+            return many != null ? many.size() : count;
+        }
+
+        @Override
+        public Iterator<Object> iterator() {
+            return many != null ? many.iterator() : new SlotIterator();
+        }
+
+        /** Walks the slots as they were when it was made: a removal files the keys that are left in new ones. */
+        private final class SlotIterator implements Iterator<Object> {
+            private final Object[] table = slots;
+            private int expected = count;
+            private int next = -1;
+            private Object last;
+
+            SlotIterator() {
+                advance();
+            }
+
+            private void advance() {
+                do {
+                    next++;
+                } while (next < table.length && table[next] == null);
+            }
+
+            @Override
+            public boolean hasNext() {
+                return next < table.length;
+            }
+
+            @Override
+            public Object next() {
+                if (count != expected) {
+                    throw new ConcurrentModificationException();
+                }
+                if (next >= table.length) {
+                    throw new NoSuchElementException();
+                }
+                last = table[next];
+                advance();
+                return unmask(last);
+            }
+
+            @Override
+            public void remove() {
+                if (last == null) {
+                    throw new IllegalStateException();
+                }
+                if (count != expected) {
+                    throw new ConcurrentModificationException();
+                }
+                ReadKeys.this.remove(unmask(last));
+                expected = count;
+                last = null;
+            }
+        }
     }
 }

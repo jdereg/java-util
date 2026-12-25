@@ -25,6 +25,18 @@
   | `HashMap` to `CompactCILinkedMap` | 305-316 / 6,434-6,634 | 167-224 / 3,622-5,816 |
 
   A map that sorts its keys, and a subclass with a `put()` of its own, gets a `put()` for each entry as before. `CompactMapFillTest` (4) compares 13 kinds of `CompactMap` filled from 20 kinds of map with a `put()` for each entry.
+* **PERFORMANCE**: `TrackingMap` records the keys read in one array, up to 256 of them, where it made a `HashSet` with a node for each key, sized for the whole map. Wrapping a map, reading some of its keys and asking for `keysUsed()`, in nanoseconds, four runs each, old and new side by side:
+
+  | Keys read | JDK 25, before | Now | JDK 17, before | Now |
+  |---|---|---|---|---|
+  | 2 of 40 | 44-46 | 36-41 | 57-59 | 26-27 |
+  | 4 of 1,000 | 276-279 | 24-30 | 276-280 | 22-23 |
+  | 16 of 40 | 150-152 | 149-164 | 166-187 | 117-130 |
+  | 17 of 40 | 155-159 | 241-249 | 177-196 | 190-199 |
+  | 40 of 40 | 361-380 | 423-446 | 404-429 | 377-402 |
+  | 300 of 1,000 | 2,303-2,447 | 3,705-4,031 | 2,833-2,974 | 3,964-4,554 |
+
+  The array grows when the 17th and the 65th key is read, and past 256 keys a `HashSet` takes over: a map of which that many are read once pays for it. In n-cube, whose cells read a few keys of their input, `getCell()` and `at()` take 6 to 11% less time. Maps that are concurrent or compare keys by identity record as before. The set `keysUsed()` returns can be serialized as before, and is written as a `HashSet`, which older releases read. `TrackingMapReadKeysTest` (6) compares random reads and removals with a `HashSet`.
 
 #### 4.119.0 - 2026-11-27
 > **Action may be needed if you call a deprecated method: 30 are removed**

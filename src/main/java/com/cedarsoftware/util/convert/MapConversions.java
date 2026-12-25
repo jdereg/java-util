@@ -326,8 +326,8 @@ final class MapConversions {
         return dispatch(from, converter, Timestamp.class, TIMESTAMP_KEYS);
     }
 
-    // Assuming ZONE_KEYS is defined as follows:
-    private static final String[] ZONE_KEYS = {ZONE, ID, VALUE, V};
+    // a ZoneOffset is a ZoneId too, and writes itself under a key of its own
+    private static final String[] ZONE_KEYS = {ZONE, ID, ZONE_OFFSET, VALUE, V};
 
     static TimeZone toTimeZone(Object from, Converter converter) {
         return dispatch(from, converter, TimeZone.class, ZONE_KEYS);

@@ -1207,12 +1207,7 @@ final class StringConversions {
 
     static char[] toCharArray(Object from, Converter converter) {
         String str = from.toString();
-
-        if (StringUtilities.isEmpty(str)) {
-            return EMPTY_CHAR_ARRAY;
-        }
-
-        return str.toCharArray();
+        return str.isEmpty() ? EMPTY_CHAR_ARRAY : str.toCharArray();     // blanks are characters too
     }
 
     static Character[] toCharacterArray(Object from, Converter converter) {

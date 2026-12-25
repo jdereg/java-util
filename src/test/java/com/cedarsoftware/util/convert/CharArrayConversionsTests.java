@@ -6,6 +6,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -55,5 +56,15 @@ class CharArrayConversionsTests {
     void testConvert_toCharSequence_withEmptyArray_returnsEmptyString(Class<? extends CharSequence> c) {
         CharSequence s = this.converter.convert(new char[]{}, String.class);
         assertThat(s.toString()).isEqualTo("");
+    }
+
+    /** Blank text gave an empty array: a char[] holding only a newline came back from its text with nothing in it. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "\n", " \t\r\n", " a "})
+    void blanksAreCharactersOfAnArray(String text) {
+        assertThat(converter.convert(text, char[].class)).isEqualTo(text.toCharArray());
+        assertThat(converter.convert(new StringBuilder(text), char[].class)).isEqualTo(text.toCharArray());
+        assertThat(converter.convert(converter.convert(text.toCharArray(), String.class), char[].class))
+                .isEqualTo(text.toCharArray());
     }
 }

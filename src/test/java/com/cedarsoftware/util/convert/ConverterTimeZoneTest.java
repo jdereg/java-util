@@ -1,5 +1,7 @@
 package com.cedarsoftware.util.convert;
 
+import java.time.ZoneId;
+import java.util.Map;
 import java.util.TimeZone;
 
 import org.junit.jupiter.api.Test;
@@ -30,5 +32,17 @@ class ConverterTimeZoneTest {
         assertEquals("GMT+05:00", converter.convert("GMT+5", TimeZone.class).getID());
         assertEquals("EST", converter.convert("EST", TimeZone.class).getID());
         assertThrows(IllegalArgumentException.class, () -> converter.convert("Amercia/New_York", TimeZone.class));
+    }
+
+    /** ZoneId.of("+05:30") is a ZoneOffset, whose Map has the key "zoneOffset": no ZoneId could be read back from it. */
+    @Test
+    void anOffsetComesBackFromItsMap() {
+        for (String id : new String[] {"+05:30", "-03:00", "Z", "America/New_York", "GMT+05:00"}) {
+            ZoneId zone = ZoneId.of(id);
+            Map<?, ?> map = converter.convert(zone, Map.class);
+            assertEquals(zone, converter.convert(map, ZoneId.class));
+            assertEquals(converter.convert(zone, TimeZone.class).getRawOffset(),
+                    converter.convert(map, TimeZone.class).getRawOffset());
+        }
     }
 }

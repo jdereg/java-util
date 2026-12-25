@@ -51,6 +51,7 @@ import com.cedarsoftware.util.geom.Dimension;
 import com.cedarsoftware.util.geom.Insets;
 import com.cedarsoftware.util.geom.Point;
 import com.cedarsoftware.util.geom.Rectangle;
+import com.cedarsoftware.util.internal.IsoDateTime;
 
 import static com.cedarsoftware.util.ArrayUtilities.EMPTY_BYTE_ARRAY;
 import static com.cedarsoftware.util.ArrayUtilities.EMPTY_CHAR_ARRAY;
@@ -847,7 +848,8 @@ final class StringConversions {
             return number;
         }
         try {
-            return LocalTimeConversions.toSqlTime(LocalTime.parse(str), converter);
+            LocalTime time = IsoDateTime.readTime(str);
+            return LocalTimeConversions.toSqlTime(time == null ? LocalTime.parse(str) : time, converter);
         } catch (DateTimeParseException e) {
             ZonedDateTime zdt = DateUtilities.parseDate(str, converter.getOptions().getZoneId(), true);
             return zdt == null ? null : new java.sql.Time(zdt.toInstant().toEpochMilli());
@@ -859,6 +861,11 @@ final class StringConversions {
         java.sql.Date number = fromNumberText(dateStr, java.sql.Date.class, true, converter);
         if (number != null) {
             return number;
+        }
+
+        IsoDateTime iso = IsoDateTime.read(dateStr);
+        if (iso != null && iso.region == null) {
+            return java.sql.Date.valueOf(iso.local.toLocalDate());      // the day as written, whatever the offset
         }
 
         // First try simple date format (yyyy-MM-dd)
@@ -1029,6 +1036,14 @@ final class StringConversions {
         if (number != null) {
             return number;
         }
+        LocalTime time = IsoDateTime.readTime(str);
+        if (time != null) {
+            return time;
+        }
+        IsoDateTime iso = IsoDateTime.read(str);
+        if (iso != null && iso.region == null) {
+            return iso.local.toLocalTime();
+        }
         try {
             return LocalTime.parse(str);
         } catch (Exception e) {
@@ -1077,6 +1092,19 @@ final class StringConversions {
      * trailing Z is left to DateUtilities too, which reads it as the zone Z, and faster.
      */
     private static ZonedDateTime isoZoned(String text) {
+        IsoDateTime iso = IsoDateTime.read(text);
+        if (iso != null) {
+            if (iso.offset == null || text.charAt(10) != 'T') {
+                return null;
+            }
+            try {
+                return iso.region == null ? ZonedDateTime.of(iso.local, iso.offset)
+                        : ZonedDateTime.ofStrict(iso.local, iso.offset, ZoneId.of(iso.region));
+            } catch (DateTimeException notThatZones) {
+                return null;
+            }
+        }
+        // an offset with seconds, "+00:53:28", as a region's local mean time has
         int len = text.length();
         if (len < 17 || text.charAt(len - 1) == 'Z' || text.charAt(4) != '-' || text.charAt(7) != '-'
                 || text.charAt(10) != 'T') {

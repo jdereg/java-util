@@ -4,6 +4,17 @@
 * **BUG FIX**: `TypeUtilities.resolveType()` gives the right arguments for a type of the class that declares it. `Node<T> next` of a `Node<Item>` was a `Node<Object>`, and the `Pair<B, A>` of a `Pair<String, Integer>` a `Pair<String, Integer>`: a type's arguments were resolved against that type itself, where they are written in the class that declares the field. So was the owner of an inner class (`Outer<T>.Inner`). json-io, which asks this for each field of a generic class, read the `value` of the second and later nodes of a chain of `Node<Item>` as a `JsonObject`. `TypeUtilitiesOwnClassArgumentTest` (4).
 * **BUG FIX**: `Converter` keeps a date and time that names no zone as it is written, for the types that hold no zone. It was read in the Converter's zone, by default the JVM's, which moved a time that zone skipped: `"2026-03-08T02:30"` to `LocalDateTime` was `03:30` in New York, where the clocks go forward that night, and `"2011-12-30"` to `LocalDate` was the 31st in Samoa. So did a `Map` to `LocalDateTime`, and with it a `LocalDateTime` that json-io wrote from an `Object` field; and `LocalDateTime` or `LocalDate` to `LocalTime`, `MonthDay`, `YearMonth`, `Year`, `java.sql.Date` and each other. Every other time, text that names a zone, and the types that are an instant (`Instant`, `Date`, `Timestamp`, `ZonedDateTime`) convert as before. `ConverterSkippedTimeTest` (5).
 * **BUG FIX**: `Converter` reads two of its own results back. A `ZoneId` that is an offset, `ZoneId.of("+05:30")`, becomes a `Map` with the key `zoneOffset`, which a `Map` to `ZoneId` or `TimeZone` now accepts. Blank text to `char[]` keeps its characters: a `char[]` holding only a newline came back from its text empty, where `CharBuffer`, `StringBuilder` and `byte[]` kept it.
+* **PERFORMANCE**: ISO-8601 dates with an offset or a zone are read 3 to 14 times as fast. `DateUtilities.parseDate()` and `Converter` read them by position, digit by digit (`internal.IsoDateTime`), as they already read text without a zone; `java.time`'s formatters and regular expressions did it before. Any other text goes the way it went. On JDK 25, in nanoseconds, three alternating runs each:
+
+  | Text to | Before | Now |
+  |---|---|---|
+  | `Instant`, `Date` (`...Z`) | 319-327 | 39-41 |
+  | `OffsetDateTime` (`...-05:00`) | 456-477 | 45-46 |
+  | `ZonedDateTime` (`...-05:00[America/New_York]`) | 537-568 | 105-108 |
+  | `Calendar` (the same) | 1,076-1,330 | 306-321 |
+  | `LocalTime` (`10:30:05.123`) | 180-184 | 20-21 |
+
+  An offset that is not a multiple of 15 minutes prints once: `Converter` gave a `ZonedDateTime` equal to the right one that printed `1943-11-26T09:15-04:56[-04:56]`. `IsoDateTimeTest` (5) compares 60,000 texts, valid and damaged, with the flexible parser and with `java.time`.
 
 #### 4.119.0 - 2026-11-27
 > **Action may be needed if you call a deprecated method: 30 are removed**

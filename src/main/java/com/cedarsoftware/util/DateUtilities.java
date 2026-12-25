@@ -22,6 +22,8 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.cedarsoftware.util.internal.IsoDateTime;
+
 /**
  * Utility for parsing String dates with optional times, supporting a wide variety of formats and patterns.
  * Handles inconsistent input formats, optional time components, and various timezone specifications.
@@ -783,22 +785,13 @@ public final class DateUtilities {
             validateMalformedInput(dateStr);
         }
 
-        // FAST PATH: strict ISO-8601 date-time with explicit zone/offset — the machine
-        // wire format (json-io, Jackson, java.time toString()). Parses via the JDK's
-        // strict parser, several times faster than the regex-driven flexible recognition
-        // below. Only fully-zoned forms are taken (unambiguous, so defaultZoneId is not
-        // consulted — matching how the flexible path treats explicit zones). Zone-less
-        // ISO, human-readable formats, and epoch millis fall through unchanged.
-        ZonedDateTime isoFast = tryStrictIsoParse(dateStr);
+        // FAST PATH: ISO-8601 in the forms programs write it -- "2024-01-15", "2024-01-15 10:30:00.123",
+        // "2024-01-15T10:30:00Z", "2024-01-15T10:30:00-05:00[America/New_York]" -- read by position, and placed in its
+        // zone exactly as the flexible path places it
+        IsoDateTime iso = IsoDateTime.read(dateStr);
+        ZonedDateTime isoFast = iso == null ? tryStrictIsoParse(dateStr) : inZone(iso, defaultZoneId);
         if (isoFast != null) {
             return isoFast;
-        }
-
-        // FAST PATH: zone-less ISO date or date-time -- "2024-01-15", "2024-01-15T10:30", "2024-01-15 10:30:00.123"
-        // -- read by position in the default zone, exactly as the flexible path builds it, at a fraction of the cost
-        ZonedDateTime localFast = tryLocalIsoParse(dateStr, defaultZoneId);
-        if (localFast != null) {
-            return localFast;
         }
 
         // FAST PATH: Date.toString()'s format -- "Mon Jan 15 10:30:00 EST 2024" -- read by position
@@ -969,7 +962,7 @@ public final class DateUtilities {
             return parsed;
         }
         if (statedOffset != null) {
-            ZonedDateTime atOffset = atStatedOffset(parsed, local, statedOffset);
+            ZonedDateTime atOffset = atStatedOffset(parsed, local, offsetOf(statedOffset));
             if (atOffset != null) {
                 return atOffset;
             }
@@ -986,14 +979,11 @@ public final class DateUtilities {
      * the local mean time of old dates ("+00:53" for Berlin's +00:53:28): null, and the time is read as the zone reads
      * it. Null too when the offset cannot be read.
      */
-    private static ZonedDateTime atStatedOffset(ZonedDateTime parsed, LocalDateTime local, String offsetText) {
-        // local is the time as written: in the hour clocks skip, parsed has already moved it forward
-        ZoneOffset offset;
-        try {
-            offset = ZoneOffset.of(offsetText);
-        } catch (DateTimeException e) {
+    private static ZonedDateTime atStatedOffset(ZonedDateTime parsed, LocalDateTime local, ZoneOffset offset) {
+        if (offset == null) {
             return null;
         }
+        // local is the time as written: in the hour clocks skip, parsed has already moved it forward
         ZoneRules rules = parsed.getZone().getRules();
         if (rules.isValidOffset(local, offset)) {
             return ZonedDateTime.ofLocal(local, parsed.getZone(), offset);
@@ -1008,8 +998,16 @@ public final class DateUtilities {
         return ZonedDateTime.ofInstant(local, offset, parsed.getZone());
     }
 
+    private static ZoneOffset offsetOf(String text) {
+        try {
+            return ZoneOffset.of(text);
+        } catch (DateTimeException e) {
+            return null;
+        }
+    }
+
     /**
-     * Strict-ISO fast path for {@link #parseDate(String, ZoneId, boolean)}: attempt
+     * For ISO text {@link IsoDateTime} leaves (24:00, a leap second, an offset with seconds): attempt
      * {@link ZonedDateTime#parse(CharSequence)} for strings shaped like
      * {@code yyyy-MM-ddTHH...} that carry an explicit zone or offset. Returns {@code null}
      * when the shape doesn't match or strict parsing fails — the caller falls through to
@@ -1071,65 +1069,27 @@ public final class DateUtilities {
         return zdt;
     }
 
-    /** Nanoseconds per unit of a fraction with that many digits (index 1-9). */
-    private static final int[] FRACTION_SCALE = {0, 100_000_000, 10_000_000, 1_000_000, 100_000, 10_000, 1_000, 100,
-            10, 1};
-
     /**
-     * Fast path for zone-less ISO text: "2024-01-15", "2024-01-15T10:30", "2024-01-15 10:30:00",
-     * "2024-01-15T10:30:00.123456789" (a 'T' or a space between date and time). Read by position, ASCII digits only,
-     * and built in the default zone as {@link #parseFlexible} builds it, with ZonedDateTime.of(...). Any other shape,
-     * a field out of range, a day the month does not have, or more than 9 fraction digits returns null: the flexible
-     * path decides, and words its errors, as before.
+     * The time {@code iso} names, in its zone: as {@link #parseFlexible} gives it, an offset as the zone GMT+hh:mm
+     * (+00:00 as GMT), and a zone in brackets by what it means and the offset before it. Null where the zone cannot be
+     * read: the flexible path decides, and words its errors.
      */
-    private static ZonedDateTime tryLocalIsoParse(String s, ZoneId zone) {
-        int len = s.length();
-        if ((len != 10 && len < 16) || len > 29 || s.charAt(4) != '-' || s.charAt(7) != '-') {
+    private static ZonedDateTime inZone(IsoDateTime iso, ZoneId defaultZoneId) {
+        if (iso.offset == null) {
+            return ZonedDateTime.of(iso.local, defaultZoneId);
+        }
+        if (iso.region == null) {
+            return ZonedDateTime.of(iso.local, iso.zulu ? iso.offset : ZoneId.ofOffset("GMT", iso.offset));
+        }
+        ZoneId zoneId;
+        try {
+            zoneId = getTimeZone(iso.region);
+        } catch (RuntimeException e) {
             return null;
         }
-        int year = digits(s, 0, 4);
-        int month = digits(s, 5, 2);
-        int day = digits(s, 8, 2);
-        if (year < 0 || month < 1 || month > 12 || day < 1
-                || day > 28 && day > Month.of(month).length(Year.isLeap(year))) {
-            return null;
-        }
-        int hour = 0;
-        int minute = 0;
-        int second = 0;
-        int nanos = 0;
-        if (len > 10) {
-            char separator = s.charAt(10);
-            if (separator != 'T' && separator != ' ' || s.charAt(13) != ':') {
-                return null;
-            }
-            hour = digits(s, 11, 2);
-            minute = digits(s, 14, 2);
-            if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
-                return null;
-            }
-            if (len > 16) {
-                if (len < 19 || s.charAt(16) != ':') {
-                    return null;
-                }
-                second = digits(s, 17, 2);
-                if (second < 0 || second > 59) {
-                    return null;
-                }
-                if (len > 19) {
-                    int fractionDigits = len - 20;          // at most 9: len is at most 29
-                    if (s.charAt(19) != '.' || fractionDigits < 1) {
-                        return null;
-                    }
-                    int fraction = digits(s, 20, fractionDigits);
-                    if (fraction < 0) {
-                        return null;
-                    }
-                    nanos = fraction * FRACTION_SCALE[fractionDigits];
-                }
-            }
-        }
-        return ZonedDateTime.of(year, month, day, hour, minute, second, nanos, zone);
+        ZonedDateTime parsed = ZonedDateTime.of(iso.local, zoneId);
+        ZonedDateTime atOffset = atStatedOffset(parsed, iso.local, iso.offset);
+        return atOffset != null ? atOffset : honorAbbreviation(parsed, iso.region);
     }
 
     private static final String[] WEEKDAYS = {"mon", "tue", "wed", "thu", "fri", "sat", "sun"};

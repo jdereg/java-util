@@ -831,8 +831,6 @@ final class StringConversions {
         return Date.from(zdt.toInstant());
     }
 
-    private static final Pattern SIMPLE_DATE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
-
     /**
      * A time of day -- "13:14", "13:14:15", "13:14:15.123" -- is that time on 1970-01-01. Text that names a date as
      * well is the instant it names, as it is for a Date: the Time keeps the date, and getTime() is the Date's.
@@ -866,11 +864,6 @@ final class StringConversions {
         IsoDateTime iso = IsoDateTime.read(dateStr);
         if (iso != null && iso.region == null) {
             return java.sql.Date.valueOf(iso.local.toLocalDate());      // the day as written, whatever the offset
-        }
-
-        // First try simple date format (yyyy-MM-dd)
-        if (!dateStr.contains("T") && SIMPLE_DATE.matcher(dateStr).matches()) {
-            return java.sql.Date.valueOf(dateStr);
         }
 
         // Handle ISO 8601 format

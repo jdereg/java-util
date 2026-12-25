@@ -15,6 +15,16 @@
   | `LocalTime` (`10:30:05.123`) | 180-184 | 20-21 |
 
   An offset that is not a multiple of 15 minutes prints once: `Converter` gave a `ZonedDateTime` equal to the right one that printed `1943-11-26T09:15-04:56[-04:56]`. `IsoDateTimeTest` (5) compares 60,000 texts, valid and damaged, with the flexible parser and with `java.time`.
+* **PERFORMANCE**: an empty `CompactMap` takes another map's entries in one step, where they fit in its array; it made an array for every size on the way. A copy of a `CompactMap` clones the array, or, past `compactSize()`, copies the map behind it, so a case-insensitive one hands on its keys wrapped and hashed. On JDK 25, in nanoseconds, three runs each, old and new side by side:
+
+  | Copy, 8 / 45 entries | Before | Now |
+  |---|---|---|
+  | `CompactCILinkedMap` to `CompactCILinkedMap` | 332-344 / 6,208-6,335 | 21-22 / 34 |
+  | `CaseInsensitiveMap` to `CompactCILinkedMap` | 309-321 / 6,174-6,294 | 92-105 / 427-440 |
+  | `HashMap` to `CompactMap` | 240-242 / 3,309-3,460 | 82-84 / 373-387 |
+  | `HashMap` to `CompactCILinkedMap` | 305-316 / 6,434-6,634 | 167-224 / 3,622-5,816 |
+
+  A map that sorts its keys, and a subclass with a `put()` of its own, gets a `put()` for each entry as before. `CompactMapFillTest` (4) compares 13 kinds of `CompactMap` filled from 20 kinds of map with a `put()` for each entry.
 
 #### 4.119.0 - 2026-11-27
 > **Action may be needed if you call a deprecated method: 30 are removed**

@@ -10,6 +10,7 @@ import java.util.AbstractCollection;
 import java.util.AbstractMap;
 import java.util.AbstractSet;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -393,6 +394,22 @@ public class CompactMap<K, V> implements Map<K, V> {
     };
     private static final int REFUSES_NULL_KEYS = 1;
     private static final int REFUSES_NULL_VALUES = 2;
+
+    /**
+     * Per class: whether putAll() may write its entries, or read them, where they are kept. Not for a subclass with a
+     * put() or an entrySet() of its own, which it is to go through, as AbstractMap.putAll() does.
+     */
+    private static final ClassValue<Boolean> KEEPS_ENTRIES_ITSELF = new ClassValue<Boolean>() {
+        @Override
+        protected Boolean computeValue(Class<?> type) {
+            try {
+                return type.getMethod("put", Object.class, Object.class).getDeclaringClass() == CompactMap.class
+                        && type.getMethod("entrySet").getDeclaringClass() == CompactMap.class;
+            } catch (NoSuchMethodException | LinkageError e) {
+                return false;
+            }
+        }
+    };
 
     private int nullPolicy() {
         AtomicInteger slot = NULL_POLICY.get(getClass());
@@ -1497,9 +1514,9 @@ public class CompactMap<K, V> implements Map<K, V> {
     /**
      * Copies all mappings from the specified map into this map.
      * <p>
-     * Entries are inserted one by one using {@link #put(Object, Object)},
-     * allowing the map to transition naturally through its storage modes
-     * as elements are added.
+     * The result is that of a {@link #put(Object, Object)} for each entry, in the order {@code map} gives them. An
+     * empty map takes entries that fit in its array in one step; a subclass with a put() of its own gets a put() for
+     * each.
      * </p>
      *
      * @param map mappings to be stored in this map; a {@code null} or empty map is a no-op
@@ -1508,10 +1525,18 @@ public class CompactMap<K, V> implements Map<K, V> {
         if (map == null || map.isEmpty()) {
             return;
         }
+        if (map instanceof CompactMap && map != this && KEEPS_ENTRIES_ITSELF.get(map.getClass())
+                && ((CompactMap<?, ?>) map).val instanceof Map) {
+            // The map behind it: a CaseInsensitiveMap copies the keys of another as they are, wrapped and hashed
+            map = (Map<? extends K, ? extends V>) ((CompactMap<?, ?>) map).val;
+        }
 
         int currentSize = size();
         int compactThreshold = compactSize();
         int maxTargetSize = currentSize + map.size();
+        if (val == EMPTY_MAP && maxTargetSize > 1 && maxTargetSize <= compactThreshold && fillFrom(map)) {
+            return;
+        }
 
         // Avoid forcing MAP state when incoming entries mostly overwrite existing keys.
         if (maxTargetSize > compactThreshold && !(val instanceof Map)) {
@@ -1560,6 +1585,110 @@ public class CompactMap<K, V> implements Map<K, V> {
         for (Entry<? extends K, ? extends V> entry : map.entrySet()) {
             put(entry.getKey(), entry.getValue());
         }
+    }
+
+    /**
+     * Puts the entries of {@code source}, two or more and no more than {@link #compactSize()}, in this map while it is
+     * empty: into one array, where a put() each made an array for every size on the way. False, with nothing put,
+     * where a put() each is to do it: the map sorts its keys, refuses a null that comes or has a put() of its own, two
+     * or more entries turn out to be fewer, or it would be no quicker here.
+     */
+    private boolean fillFrom(Map<? extends K, ? extends V> source) {
+        String ordering = getOrdering();
+        if (sortsKeys(ordering) || !KEEPS_ENTRIES_ITSELF.get(getClass()) || legacyKeyOrder() != null) {
+            return false;
+        }
+        boolean caseInsensitive = isCaseInsensitive();
+        if (source instanceof CompactMap && KEEPS_ENTRIES_ITSELF.get(source.getClass())) {
+            CompactMap<?, ?> other = (CompactMap<?, ?>) source;
+            if (other.val instanceof Object[] && other.isCaseInsensitive() == caseInsensitive
+                    && other.legacyKeyOrder() == null) {
+                Object[] entries = ((Object[]) other.val).clone();      // keys that differ there differ here
+                for (int i = 0; i < entries.length; i += 2) {
+                    if (refusesNullIn(entries[i], entries[i + 1])) {
+                        return false;
+                    }
+                }
+                val = entries;
+                return true;
+            }
+        }
+        boolean textsDiffer = textsDiffer(source, caseInsensitive);
+        if (!textsDiffer && !caseInsensitive) {
+            return false;       // a put() each is quicker, measured
+        }
+        Object[] entries = new Object[source.size() * 2];
+        int length = 0;
+        for (Entry<? extends K, ? extends V> entry : source.entrySet()) {
+            Object key = entry.getKey();
+            Object value = entry.getValue();
+            if (refusesNullIn(key, value)) {
+                return false;
+            }
+            int at = textsDiffer && key instanceof String ? -1 : indexAmong(entries, length, key, caseInsensitive);
+            if (at < 0) {
+                if (length == entries.length) {
+                    return false;           // the source grew meanwhile
+                }
+                at = length;
+                entries[at] = key;
+                length += 2;
+            }
+            entries[at + 1] = value;
+        }
+        if (length < 4) {
+            return false;
+        }
+        val = length == entries.length ? entries : Arrays.copyOf(entries, length);
+        return true;
+    }
+
+    /**
+     * Index of a key equal to {@code key} among the first {@code length} elements, or -1. {@link #indexOfKey} is not to
+     * call this: every get() and put() goes through it, and one call more made them up to half as slow again.
+     */
+    private static int indexAmong(Object[] entries, int length, Object key, boolean caseInsensitive) {
+        if (caseInsensitive && key instanceof String) {
+            String text = (String) key;
+            for (int i = 0; i < length; i += 2) {
+                if (entries[i] instanceof String && text.equalsIgnoreCase((String) entries[i])) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+        for (int i = 0; i < length; i += 2) {
+            if (Objects.equals(key, entries[i])) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Whether the kind of map {@code source} is says that no two texts among its keys are one key here, so that they
+     * need no comparing: the JDK's maps tell texts apart, CaseInsensitiveMap by more than case. Not a concurrent map,
+     * which can give a key twice while another thread writes.
+     */
+    private static boolean textsDiffer(Map<?, ?> source, boolean caseInsensitive) {
+        if (source instanceof CompactMap) {
+            return KEEPS_ENTRIES_ITSELF.get(source.getClass())
+                    && (!caseInsensitive || ((CompactMap<?, ?>) source).isCaseInsensitive());
+        }
+        if (source.getClass() == CaseInsensitiveMap.class) {
+            source = ((CaseInsensitiveMap<?, ?>) source).getWrappedMap();
+        } else if (caseInsensitive) {
+            return false;
+        }
+        Class<?> type = source.getClass();
+        return type == HashMap.class || type == LinkedHashMap.class
+                || type == TreeMap.class && ((TreeMap<?, ?>) source).comparator() == null;
+    }
+
+    /** Whether the key or the value is a null that this map's backing map would refuse. */
+    private boolean refusesNullIn(Object key, Object value) {
+        return key == null && (nullPolicy() & REFUSES_NULL_KEYS) != 0
+                || value == null && (nullPolicy() & REFUSES_NULL_VALUES) != 0;
     }
 
     /**

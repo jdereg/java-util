@@ -1,5 +1,8 @@
 ### Revision History
 
+#### 4.120.0 - (unreleased)
+* **BUG FIX**: `TypeUtilities.resolveType()` gives the right arguments for a type of the class that declares it. `Node<T> next` of a `Node<Item>` was a `Node<Object>`, and the `Pair<B, A>` of a `Pair<String, Integer>` a `Pair<String, Integer>`: a type's arguments were resolved against that type itself, where they are written in the class that declares the field. So was the owner of an inner class (`Outer<T>.Inner`). json-io, which asks this for each field of a generic class, read the `value` of the second and later nodes of a chain of `Node<Item>` as a `JsonObject`. `TypeUtilitiesOwnClassArgumentTest` (4).
+
 #### 4.119.0 - 2026-11-27
 > **Action may be needed if you call a deprecated method: 30 are removed**
 >

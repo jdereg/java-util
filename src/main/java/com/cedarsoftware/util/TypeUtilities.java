@@ -382,13 +382,14 @@ public class TypeUtilities {
                 ParameterizedType pt = (ParameterizedType) typeToResolve;
                 Type[] args = typeArguments(pt);
                 Type[] resolvedArgs = new Type[args.length];
-                // Use the current ParameterizedType (pt) as the new context for its type arguments.
+                // The arguments are written where the type is, so mean what they mean there: the A of a Pair<B, A> is not
+                // that Pair's own first argument. Resolved against pt, a Node<T> field of a Node<Item> was Node<Object>.
                 for (int i = 0; i < args.length; i++) {
-                    resolvedArgs[i] = resolveType(rootContext, pt, args[i], visited);
+                    resolvedArgs[i] = resolveType(rootContext, currentContext, args[i], visited);
                 }
                 Type ownerType = pt.getOwnerType();
                 if (ownerType != null) {
-                    ownerType = resolveType(rootContext, pt, ownerType, visited);
+                    ownerType = resolveType(rootContext, currentContext, ownerType, visited);
                 }
                 ParameterizedTypeImpl result = new ParameterizedTypeImpl((Class<?>) pt.getRawType(), resolvedArgs, ownerType);
                 return result;

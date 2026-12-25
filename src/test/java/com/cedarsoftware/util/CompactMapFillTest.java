@@ -246,4 +246,48 @@ class CompactMapFillTest {
     static class SmallCaseInsensitive2 extends CompactCILinkedMap<String, Object> {
         @Override protected int compactSize() { return 8; }
     }
+
+    /** Keeps what was used last at the end, in a backing map of its own. */
+    static class OwnBackingMap extends SmallCaseInsensitive {
+        @Override protected Map<Object, Object> getNewMap() {
+            return new CaseInsensitiveMap<>(Collections.emptyMap(), new LinkedHashMap<>(16, 0.75f, true));
+        }
+    }
+
+    static class InheritsOwnBackingMap extends OwnBackingMap {
+        @Override protected int compactSize() { return 3; }
+    }
+
+    /** More entries than the array takes go to a map made for their number, but for a class that makes its own map. */
+    @Test
+    void aBackingMapOfItsOwnIsKeptTo() {
+        List<Supplier<CompactMap<Object, Object>>> kinds = Arrays.asList(CompactCILinkedMap::new,
+                SmallCaseInsensitive::new, CompactCIHashMap::new, OwnBackingMap::new, InheritsOwnBackingMap::new);
+        for (int size : new int[]{4, 5, 11, 12, 13, 51, 90}) {
+            Map<Object, Object> source = new LinkedHashMap<>();
+            for (int i = 0; i < size; i++) {
+                source.put(i % 5 == 0 ? (Object) i : "Key" + i, i);
+            }
+            for (Supplier<CompactMap<Object, Object>> kind : kinds) {
+                for (int held = 0; held < 4; held++) {
+                    CompactMap<Object, Object> filled = kind.get();
+                    CompactMap<Object, Object> put = kind.get();
+                    for (int i = 0; i < held; i++) {
+                        filled.put("held" + i, i);
+                        put.put("held" + i, i);
+                    }
+                    filled.putAll(source);
+                    source.forEach(put::put);
+                    String where = filled.getClass().getSimpleName() + ", " + size + " entries to " + held;
+                    assertEquals(put.getLogicalValueType(), filled.getLogicalValueType(), where);
+                    for (CompactMap<Object, Object> each : Arrays.asList(put, filled)) {
+                        each.get("KEY1");
+                        each.put("KEY2", "new");
+                    }
+                    assertEquals(new ArrayList<>(put.keySet()), new ArrayList<>(filled.keySet()), where);
+                    assertEquals(new ArrayList<>(put.values()), new ArrayList<>(filled.values()), where);
+                }
+            }
+        }
+    }
 }

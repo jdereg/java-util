@@ -411,6 +411,24 @@ public class CompactMap<K, V> implements Map<K, V> {
         }
     };
 
+    /** Per class: whether its backing map is made by CompactCILinkedMap's getNewMap(), and not by one of its own. */
+    private static final ClassValue<Boolean> CI_LINKED_BACKING_MAP = new ClassValue<Boolean>() {
+        @Override
+        protected Boolean computeValue(Class<?> type) {
+            for (Class<?> each = type; each != CompactMap.class; each = each.getSuperclass()) {
+                try {
+                    each.getDeclaredMethod("getNewMap");
+                    return each == CompactCILinkedMap.class;
+                } catch (NoSuchMethodException e) {
+                    // inherited: ask its superclass
+                } catch (LinkageError e) {
+                    return false;
+                }
+            }
+            return false;
+        }
+    };
+
     private int nullPolicy() {
         AtomicInteger slot = NULL_POLICY.get(getClass());
         int policy = slot.get();
@@ -1355,6 +1373,17 @@ public class CompactMap<K, V> implements Map<K, V> {
     }
 
     /**
+     * A new backing map that is about to take {@code entries} entries. A HashMap makes room at once for all that
+     * putAll() brings, but a CaseInsensitiveMap puts them one by one, each key wrapped, and the map in it grew step by
+     * step. So CompactCILinkedMap's is made with the room, which nothing shows: it is ordered by insertion.
+     */
+    private Map<K, V> newBackingMap(int entries) {
+        return CI_LINKED_BACKING_MAP.get(getClass())
+                ? new CaseInsensitiveMap<>(CaseInsensitiveMap.capacityFor(entries))
+                : newBackingMap();
+    }
+
+    /**
      * Transitions storage from compact array to backing map implementation.
      * <p>
      * Creates new map instance, copies existing entries from array,
@@ -1562,7 +1591,7 @@ public class CompactMap<K, V> implements Map<K, V> {
             if (val instanceof Map) {
                 backingMap = (Map<K, V>) val;
             } else {
-                backingMap = newBackingMap();
+                backingMap = newBackingMap(maxTargetSize);
                 if (val instanceof Object[]) {   // Existing compact array
                     Object[] entries = (Object[]) val;
                     for (int i = 0; i < entries.length; i += 2) {

@@ -37,6 +37,7 @@
   | 300 of 1,000 | 2,303-2,447 | 3,705-4,031 | 2,833-2,974 | 3,964-4,554 |
 
   The array grows when the 17th and the 65th key is read, and past 256 keys a `HashSet` takes over: a map of which that many are read once pays for it. In n-cube, whose cells read a few keys of their input, `getCell()` and `at()` take 6 to 11% less time. Maps that are concurrent or compare keys by identity record as before. The set `keysUsed()` returns can be serialized as before, and is written as a `HashSet`, which older releases read. `TrackingMapReadKeysTest` (6) compares random reads and removals with a `HashSet`.
+* **PERFORMANCE**: more entries than `CompactCILinkedMap` holds in its array go to a map made with room for them; it grew step by step. A copy of a 40-entry `LinkedHashMap` into a subclass that holds 8 takes 15 to 30% less time (JDK 25: 1,020-1,207 to 909-918 ns, JDK 17: 788-828 to 542-689). A subclass with a `getNewMap()` of its own keeps it. `CompactMapFillTest` (+1).
 
 #### 4.119.0 - 2026-11-27
 > **Action may be needed if you call a deprecated method: 30 are removed**

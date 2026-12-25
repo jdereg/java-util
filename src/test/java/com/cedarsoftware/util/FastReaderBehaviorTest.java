@@ -9,8 +9,10 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -344,5 +346,49 @@ class FastReaderBehaviorTest {
         atEnd.pushback('z');
         assertEquals(0, atEnd.readUntil(dest, 0, 0, '"', '\\'));  // nothing asked: 0, not end of input
         assertEquals('z', atEnd.read());
+    }
+
+    /**
+     * A closed reader refuses every read, whatever it still held: characters unread, all read, the end of input met,
+     * and one pushed back since. Closing it again does nothing, and its last snippet can still be asked for.
+     */
+    @Test
+    void aClosedReaderRefusesEveryRead() {
+        for (int read = 0; read <= 6; read++) {     // of 5 characters in fills of 4; the 6th read is the end of input
+            for (int pushedBack = 0; pushedBack <= 2; pushedBack++) {
+                FastReader reader = new FastReader(new StringReader("ab\nde"), 4, 4);
+                for (int i = 0; i < read; i++) {
+                    assertEquals(i < 5 ? "ab\nde".charAt(i) : -1, reader.read());
+                }
+                String snippet = reader.getLastSnippet();
+                reader.close();
+                reader.close();
+                assertEquals(snippet, reader.getLastSnippet());
+                for (int i = 0; i < pushedBack; i++) {
+                    reader.pushback('x');
+                }
+                char[] dest = new char[8];
+                FastReader.BufferSlice slice = new FastReader.BufferSlice();
+                for (int max = 0; max <= 8; max += 4) {
+                    final int maxLen = max;
+                    assertClosed(reader::read);
+                    assertClosed(() -> reader.read(dest, 0, maxLen));
+                    assertClosed(() -> reader.readUntil(dest, 0, maxLen, '"', '\\'));
+                    assertClosed(() -> reader.readUntil(dest, 0, maxLen, '"', '\\', ' '));
+                    assertClosed(() -> reader.readUntilBorrowed(slice, maxLen, '"', '\\'));
+                    assertClosed(() -> reader.readUntilBorrowed(slice, maxLen, '"', '\\', ' '));
+                    assertClosed(() -> reader.readLine(dest, 0, maxLen));
+                    assertClosed(() -> reader.readLineLf(dest, 0, maxLen));
+                }
+                assertClosed(() -> reader.readLineBorrowed(slice));
+                assertClosed(() -> reader.readLineBorrowedLf(slice));
+                assertClosed(reader::ready);
+            }
+        }
+    }
+
+    private static void assertClosed(Executable read) {
+        IOException refused = assertThrows(IOException.class, read);
+        assertTrue(refused.getMessage().endsWith("is null"), refused.getMessage());
     }
 }

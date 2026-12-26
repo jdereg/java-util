@@ -92,6 +92,7 @@ import com.cedarsoftware.util.geom.Dimension;
 import com.cedarsoftware.util.geom.Insets;
 import com.cedarsoftware.util.geom.Point;
 import com.cedarsoftware.util.geom.Rectangle;
+import com.cedarsoftware.util.internal.ClassCache;
 
 /**
  * Instance conversion utility for converting objects between various types.
@@ -505,13 +506,19 @@ public final class Converter {
          * Per class, its table: {class, value, class, value, ...}. The classes holding one are listed weakly. This is
          * a ClassValueMap's own slot without its null-key and absent-value checks; a ClassValueMap&lt;Object[]&gt; here
          * measured slower: isConversionSupportedFor 3.4-3.5 ns against 3.1-3.2 on JDK 21, 6.8 against 2.7 on JDK 8.
+         * The conversions in it are java-util's own objects, and most are kept for a JDK class: see {@link ClassCache}.
          */
-        private static final class Side extends ClassValue<AtomicReference<Object[]>> {
+        private static final class Side extends ClassValue<Object> {
             final Map<Class<?>, Boolean> owners = new WeakHashMap<>();     // guarded by the map's lock
+            private final ClassCache cache = new ClassCache(Side.class);
 
             @Override
-            protected AtomicReference<Object[]> computeValue(Class<?> type) {
-                return new AtomicReference<>(EMPTY);
+            protected Object computeValue(Class<?> type) {
+                return cache.held(type, new AtomicReference<>(EMPTY));
+            }
+
+            AtomicReference<Object[]> table(Class<?> type) {
+                return ClassCache.slot(get(type));
             }
         }
 
@@ -567,14 +574,14 @@ public final class Converter {
             // the common case (both classes of one loader) is one ClassValue read and a probe
             Side sources = bySource;
             if (sources != null) {
-                Object value = find(sources.get(key(source)).get(), key(target));
+                Object value = find(sources.table(key(source)).get(), key(target));
                 if (value != null) {
                     return (V) value;
                 }
             }
             Side targets = byTarget;
             if (targets != null && placement(source, target) == ON_TARGET) {
-                return (V) find(targets.get(target).get(), source);
+                return (V) find(targets.table(target).get(), source);
             }
             Map<Class<?>, Map<Class<?>, Object>> others = unrelated;
             if (others != null && !others.isEmpty()) {
@@ -638,7 +645,7 @@ public final class Converter {
                 owner = key(source);
                 other = key(target);
             }
-            AtomicReference<Object[]> slot = side.get(owner);
+            AtomicReference<Object[]> slot = side.table(owner);
             Object[] table = slot.get();
             int i = indexOf(table, other);
             if (i < 0) {
@@ -671,7 +678,7 @@ public final class Converter {
             }
             Class<?> owner = where == ON_TARGET ? target : key(source);
             Class<?> other = where == ON_TARGET ? source : key(target);
-            AtomicReference<Object[]> slot = side.get(owner);
+            AtomicReference<Object[]> slot = side.table(owner);
             Object[] table = slot.get();
             int i = indexOf(table, other);
             if (i < 0) {
@@ -770,7 +777,7 @@ public final class Converter {
                 return;
             }
             for (Class<?> owner : new ArrayList<>(side.owners.keySet())) {
-                AtomicReference<Object[]> slot = side.get(owner);
+                AtomicReference<Object[]> slot = side.table(owner);
                 Object[] table = slot.get();
                 boolean[] dropped = null;
                 for (int i = 0; i < table.length; i += 2) {
@@ -795,7 +802,7 @@ public final class Converter {
             if (side != null) {
                 for (Class<?> owner : side.owners.keySet()) {
                     owners.add(owner);
-                    tables.add(side.get(owner).get());
+                    tables.add(side.table(owner).get());
                 }
             }
         }

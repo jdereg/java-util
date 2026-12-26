@@ -15,6 +15,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.cedarsoftware.util.internal.ClassCache;
+
 /**
  * Useful APIs for working with Java types, including resolving type variables and generic types.
  *
@@ -727,12 +729,7 @@ public class TypeUtilities {
         }
     }
 
-    private static final ClassValue<ContainerArguments> CONTAINER_ARGUMENTS = new ClassValue<ContainerArguments>() {
-        @Override
-        protected ContainerArguments computeValue(Class<?> raw) {
-            return new ContainerArguments(raw);
-        }
-    };
+    private static final ClassValue<ContainerArguments> CONTAINER_ARGUMENTS = ClassCache.of(ContainerArguments::new);
 
     /**
      * The {@code index}-th type argument that {@code target} (Map, Collection) receives from {@code raw} given

@@ -114,6 +114,7 @@ import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
 import com.cedarsoftware.util.convert.Converter;
+import com.cedarsoftware.util.internal.ClassCache;
 
 import static com.cedarsoftware.util.ExceptionUtilities.safelyIgnoreException;
 
@@ -619,7 +620,7 @@ public class ClassUtilities {
     private static final Map<Class<?>, Supplier<Object>> ASSIGNABLE_CLASS_MAPPING = new LinkedHashMap<>();
     // Per class, the ASSIGNABLE_CLASS_MAPPING supplier for it (Optional.empty() for none), so the O(n) scan runs once
     private static volatile ClassValue<Optional<Supplier<Object>>> assignableTypes =
-            perClass(ClassUtilities::findAssignableSupplier);
+            ClassCache.of(ClassUtilities::findAssignableSupplier);
     /**
      * A cache that maps a Class<?> to its associated enum type (if any).
      */
@@ -639,7 +640,7 @@ public class ClassUtilities {
     private static volatile ClassValue<AtomicReference<Optional<Constructor<?>>>> successfulConstructors =
             perClass(c -> new AtomicReference<>());
     private static volatile ClassValue<Map<ArgumentShapeKey, Optional<ConstructorPlan>>> constructorPlans =
-            perClass(c -> new ConcurrentHashMap<>());
+            ClassCache.of(c -> new ConcurrentHashMap<>());
 
     /**
      * A per-class cache: each class's value is computed on first use and kept inside the class itself (a
@@ -647,7 +648,9 @@ public class ClassUtilities {
      * alive: a class from a discarded loader (a redeployed webapp, a plugin, recompiled script) can be unloaded.
      * Computing one class's value never slows another's lookup either. A ClassValueMap is neither: its backing map
      * holds every class it has seen, and each put() invalidates the cached lookup of every class. clearCaches()
-     * replaces these, since a ClassValue cannot be emptied.
+     * replaces these, since a ClassValue cannot be emptied. For values of JDK types only: one of java-util's own,
+     * kept inside a JDK class, would keep java-util's class loader alive (a redeployed webapp's, say). Those are in a
+     * {@link ClassCache}.
      */
     private static <V> ClassValue<V> perClass(Function<Class<?>, V> compute) {
         return new ClassValue<V>() {
@@ -876,11 +879,12 @@ public class ClassUtilities {
     }
 
     /**
-     * Per class, its hierarchy information (see perClass). It was a ClassValueMap, which kept every class ever passed
-     * to forName(), newInstance() or a security check -- and its ClassLoader -- alive for the life of the JVM.
+     * Per class, its hierarchy information (see perClass and ClassCache). It was a ClassValueMap, which kept every
+     * class ever passed to forName(), newInstance() or a security check -- and its ClassLoader -- alive for the life
+     * of the JVM.
      */
     private static volatile ClassValue<ClassHierarchyInfo> classHierarchies =
-            perClass(ClassUtilities::computeClassHierarchyInfo);
+            ClassCache.of(ClassUtilities::computeClassHierarchyInfo);
 
     static {
         // DIRECT_CLASS_MAPPING for concrete types
@@ -1929,12 +1933,7 @@ public class ClassUtilities {
 
     /** Per anchor class, the last context class loader asked about and whether it sees the anchor (weakly held). */
     private static final ClassValue<AtomicReference<ContextVisibility>> CONTEXT_VISIBILITY =
-            new ClassValue<AtomicReference<ContextVisibility>>() {
-                @Override
-                protected AtomicReference<ContextVisibility> computeValue(Class<?> type) {
-                    return new AtomicReference<>();
-                }
-            };
+            ClassCache.of(anchor -> new AtomicReference<>());
 
     private static final class ContextVisibility extends WeakReference<ClassLoader> {
         final boolean sees;
@@ -4564,10 +4563,10 @@ public class ClassUtilities {
         GLOBAL_ALIASES.putAll(USER_ALIASES);
         // The per-class caches are replaced: a ClassValue cannot be emptied (see perClass)
         successfulConstructors = perClass(c -> new AtomicReference<>());
-        constructorPlans = perClass(c -> new ConcurrentHashMap<>());
+        constructorPlans = ClassCache.of(c -> new ConcurrentHashMap<>());
         namedConstructors = perClass(ClassUtilities::namedConstructorPlan);
-        classHierarchies = perClass(ClassUtilities::computeClassHierarchyInfo);
-        assignableTypes = perClass(ClassUtilities::findAssignableSupplier);
+        classHierarchies = ClassCache.of(ClassUtilities::computeClassHierarchyInfo);
+        assignableTypes = ClassCache.of(ClassUtilities::findAssignableSupplier);
         osgiClassLoaders = perClass(c -> new AtomicReference<>());
         osgiPresent = true;
         inaccessibleMembers = perClass(c -> ConcurrentHashMap.newKeySet());

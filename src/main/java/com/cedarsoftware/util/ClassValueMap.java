@@ -17,6 +17,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicReference;
 
+import com.cedarsoftware.util.internal.ClassCache;
+
 /**
  * A Map implementation keyed on Class objects that leverages a ClassValue cache for extremely
  * fast lookups. This specialized collection is designed for scenarios where you frequently
@@ -222,24 +224,27 @@ public class ClassValueMap<V> extends AbstractMap<Class<?>, V> implements Concur
      * lookups of other classes (removing or replacing a ClassValue's value does, for every class at once).
      * <p>
      * The slot is a JDK type (an AtomicReference): a ClassValue's value lives inside its Class, and a java-util type
-     * stored in a JDK class would keep java-util's own class loader alive for the life of the JVM.
+     * stored in a JDK class would keep java-util's own class loader alive for the life of the JVM. So would a mapped
+     * value of java-util's or json-io's: where that loader can be discarded, a JDK class has only a weak reference to
+     * its slot, which this object keeps ({@link ClassCache}).
      * <p>
      * The classes that have a mapping are also listed, weakly, for iteration and size().
      * <p>
      * This object is the ClassValue itself, which saves a load on every lookup. The JDK holds a ClassValue only
      * weakly from the classes it has values in, so it pins nothing.
      */
-    private static final class Mappings extends ClassValue<AtomicReference<Object>> {
+    private static final class Mappings extends ClassValue<Object> {
         final Set<ClassKey> keys = ConcurrentHashMap.newKeySet();
         final ReferenceQueue<Class<?>> unloaded = new ReferenceQueue<>();
+        private final ClassCache cache = new ClassCache(Mappings.class);
 
         @Override
-        protected AtomicReference<Object> computeValue(Class<?> type) {
-            return new AtomicReference<>(NO_VALUE);
+        protected Object computeValue(Class<?> type) {
+            return cache.held(type, new AtomicReference<>(NO_VALUE));
         }
 
         AtomicReference<Object> slot(Class<?> key) {
-            return get(key);
+            return ClassCache.slot(get(key));
         }
 
         /** Called holding the key's slot lock, when the key goes from unmapped to mapped. */

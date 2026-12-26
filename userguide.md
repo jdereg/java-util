@@ -1572,7 +1572,7 @@ The `ClassValueMap` provides improved lookup performance *within its niche* (few
 Use `ClassValueMap` only when **all** of these hold; otherwise use a plain `ConcurrentHashMap`:
 
 - **Few instances — the cost is non-local.** ClassValue's speed comes from a per-`Class` fast cache, but the JVM gives every `Class` *one* small, fixed-capacity cache array **shared across all `ClassValue` instances** (open-addressed, probe limit of 3). Each `ClassValueMap` is a distinct `ClassValue`, so many of them keyed on the same classes evict one another from that array and each lookup falls through to a slower backup path (a `WeakHashMap` re-promote). A `ClassValueMap`'s performance therefore depends on how many *other* ClassValue-based collections exist in the JVM — unlike any ordinary `Map`. The "faster than `ConcurrentHashMap`" advantage holds for a handful and **inverts** once ~10+ compete on the same classes.
-- **Values are kept in the key's class.** A value lives as long as its class, or until it is removed. A value of a short-lived class loader's type, stored for a long-lived class (a JDK class, say), keeps that loader alive while it is mapped.
+- **Values are kept in the key's class.** A value lives as long as its class, or until it is removed. A value of a short-lived class loader's type, stored for a long-lived class (a JDK class, say), keeps that loader alive while it is mapped, if java-util is on the JVM's class path. Where java-util is itself in a class loader that can be discarded, as in each application on a server, the map keeps the values for JDK classes, and they go with the map.
 
 A slot (a small object) is kept in every class the map is asked about, found or not.
 
@@ -1580,7 +1580,7 @@ A slot (a small object) is kept in every class the map is asked about, found or 
 
 ### Implementation Notes
 
-- Each class's value is kept in an `AtomicReference` slot stored in the class through a `ClassValue` (a JDK type, so a slot kept in a JDK class never pins java-util's own class loader); `put()` / `remove()` change it under that slot's lock
+- Each class's value is kept in an `AtomicReference` slot stored in the class through a `ClassValue` (in a JDK class only a weak reference to it, where java-util's own class loader can be discarded); `put()` / `remove()` change it under that slot's lock
 - The mapped classes are also listed weakly, for iteration and `size()`
 - `ClassValue` provides thread-local caching and identity-based lookup optimization
 - All standard Map operations are supported, including bulk operations

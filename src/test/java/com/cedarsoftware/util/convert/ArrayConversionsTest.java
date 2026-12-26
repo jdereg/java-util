@@ -43,7 +43,7 @@ class ArrayConversionsTest {
     @Test
     void enumSetToArray_toLongObjectArray() {
         EnumSet<Color> colors = EnumSet.of(Color.RED, Color.GREEN, Color.BLUE);
-        Long[] result = (Long[]) ArrayConversions.enumSetToArray(colors, Long[].class);
+        Long[] result = (Long[]) ArrayConversions.enumSetToArray(colors, Long[].class, converter);
 
         assertEquals(3, result.length);
         // EnumSet iterates in ordinal order
@@ -55,7 +55,7 @@ class ArrayConversionsTest {
     @Test
     void enumSetToArray_toLongPrimitiveArray() {
         EnumSet<Color> colors = EnumSet.of(Color.RED, Color.BLUE);
-        long[] result = (long[]) ArrayConversions.enumSetToArray(colors, long[].class);
+        long[] result = (long[]) ArrayConversions.enumSetToArray(colors, long[].class, converter);
 
         assertEquals(2, result.length);
         assertEquals(0L, result[0]);
@@ -65,7 +65,7 @@ class ArrayConversionsTest {
     @Test
     void enumSetToArray_toIntegerObjectArray() {
         EnumSet<Color> colors = EnumSet.of(Color.GREEN);
-        Integer[] result = (Integer[]) ArrayConversions.enumSetToArray(colors, Integer[].class);
+        Integer[] result = (Integer[]) ArrayConversions.enumSetToArray(colors, Integer[].class, converter);
 
         assertEquals(1, result.length);
         assertEquals(1, result[0]);
@@ -74,7 +74,7 @@ class ArrayConversionsTest {
     @Test
     void enumSetToArray_toIntPrimitiveArray() {
         EnumSet<Color> colors = EnumSet.of(Color.RED, Color.GREEN, Color.BLUE);
-        int[] result = (int[]) ArrayConversions.enumSetToArray(colors, int[].class);
+        int[] result = (int[]) ArrayConversions.enumSetToArray(colors, int[].class, converter);
 
         assertArrayEquals(new int[]{0, 1, 2}, result);
     }
@@ -82,7 +82,7 @@ class ArrayConversionsTest {
     @Test
     void enumSetToArray_toStringArray() {
         EnumSet<Color> colors = EnumSet.of(Color.RED, Color.BLUE);
-        String[] result = (String[]) ArrayConversions.enumSetToArray(colors, String[].class);
+        String[] result = (String[]) ArrayConversions.enumSetToArray(colors, String[].class, converter);
 
         assertEquals(2, result.length);
         assertEquals("RED", result[0]);
@@ -92,7 +92,7 @@ class ArrayConversionsTest {
     @Test
     void enumSetToArray_toShortObjectArray() {
         EnumSet<Color> colors = EnumSet.of(Color.GREEN);
-        Short[] result = (Short[]) ArrayConversions.enumSetToArray(colors, Short[].class);
+        Short[] result = (Short[]) ArrayConversions.enumSetToArray(colors, Short[].class, converter);
 
         assertEquals(1, result.length);
         assertEquals((short) 1, result[0]);
@@ -101,7 +101,7 @@ class ArrayConversionsTest {
     @Test
     void enumSetToArray_toByteObjectArray() {
         EnumSet<Color> colors = EnumSet.of(Color.RED);
-        Byte[] result = (Byte[]) ArrayConversions.enumSetToArray(colors, Byte[].class);
+        Byte[] result = (Byte[]) ArrayConversions.enumSetToArray(colors, Byte[].class, converter);
 
         assertEquals(1, result.length);
         assertEquals((byte) 0, result[0]);
@@ -110,7 +110,7 @@ class ArrayConversionsTest {
     @Test
     void enumSetToArray_emptyEnumSet() {
         EnumSet<Color> empty = EnumSet.noneOf(Color.class);
-        Long[] result = (Long[]) ArrayConversions.enumSetToArray(empty, Long[].class);
+        Long[] result = (Long[]) ArrayConversions.enumSetToArray(empty, Long[].class, converter);
         assertEquals(0, result.length);
     }
 

@@ -1494,6 +1494,15 @@ public final class Converter {
         CONVERSION_DB.put(Map.class, String.class, MapConversions::toString);
         CONVERSION_DB.put(Enum.class, String.class, StringConversions::enumToString);
         CONVERSION_DB.put(Enum.class, Integer.class, EnumConversions::enumToOrdinal);
+        // Every other number, as every number converts to an enum: by its ordinal
+        CONVERSION_DB.put(Enum.class, Byte.class, EnumConversions::toByte);
+        CONVERSION_DB.put(Enum.class, Short.class, EnumConversions::toShort);
+        CONVERSION_DB.put(Enum.class, Long.class, EnumConversions::toLong);
+        CONVERSION_DB.put(Enum.class, Float.class, EnumConversions::toFloat);
+        CONVERSION_DB.put(Enum.class, Double.class, EnumConversions::toDouble);
+        CONVERSION_DB.put(Enum.class, BigInteger.class, EnumConversions::toBigInteger);
+        CONVERSION_DB.put(Enum.class, BigDecimal.class, EnumConversions::toBigDecimal);
+        CONVERSION_DB.put(Enum.class, Number.class, EnumConversions::enumToOrdinal);
         CONVERSION_DB.put(String.class, Enum.class, (ConvertWithTarget<Enum<?>>) EnumConversions::stringToEnum);
         CONVERSION_DB.put(int.class, Enum.class, (ConvertWithTarget<Enum<?>>) EnumConversions::intToEnum);
         CONVERSION_DB.put(Integer.class, Enum.class, (ConvertWithTarget<Enum<?>>) EnumConversions::intToEnum);
@@ -2721,7 +2730,7 @@ public final class Converter {
             }
             if (toType.isArray()) {
                 return executeAndCache(sourceType, toType, from,
-                        (fromObj, converter) -> ArrayConversions.enumSetToArray((EnumSet<?>) fromObj, toType));
+                        (fromObj, converter) -> ArrayConversions.enumSetToArray((EnumSet<?>) fromObj, toType, converter));
             }
         }
         // Collection source conversions

@@ -293,9 +293,10 @@ final class ArrayConversions {
      *
      * @param enumSet        The EnumSet to convert
      * @param targetArrayType The target array type
+     * @param converter      Converts a constant to a component type not named here (double, BigDecimal, a Map)
      * @return An array of the specified type containing the EnumSet elements
      */
-    static Object enumSetToArray(EnumSet<?> enumSet, Class<?> targetArrayType) {
+    static Object enumSetToArray(EnumSet<?> enumSet, Class<?> targetArrayType, Converter converter) {
         Class<?> componentType = targetArrayType.getComponentType();
         Object array = Array.newInstance(componentType, enumSet.size());
         int i = 0;
@@ -335,7 +336,7 @@ final class ArrayConversions {
         } else {
             // Default case for other types
             for (Enum<?> value : enumSet) {
-                setElement(array, i++, value);
+                setElement(array, i++, componentType.isInstance(value) ? value : converter.convert(value, componentType));
             }
         }
         return array;

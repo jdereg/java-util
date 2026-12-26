@@ -1,5 +1,7 @@
 package com.cedarsoftware.util.convert;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -107,6 +109,34 @@ final class EnumConversions {
      */
     static int enumToOrdinal(Object from, Converter converter) {
         return ((Enum<?>) from).ordinal();
+    }
+
+    static byte toByte(Object from, Converter converter) {
+        return NumberConversions.toByte(enumToOrdinal(from, converter), converter);     // refuses one past 127
+    }
+
+    static short toShort(Object from, Converter converter) {
+        return NumberConversions.toShort(enumToOrdinal(from, converter), converter);
+    }
+
+    static long toLong(Object from, Converter converter) {
+        return enumToOrdinal(from, converter);
+    }
+
+    static float toFloat(Object from, Converter converter) {
+        return enumToOrdinal(from, converter);
+    }
+
+    static double toDouble(Object from, Converter converter) {
+        return enumToOrdinal(from, converter);
+    }
+
+    static BigInteger toBigInteger(Object from, Converter converter) {
+        return BigInteger.valueOf(enumToOrdinal(from, converter));
+    }
+
+    static BigDecimal toBigDecimal(Object from, Converter converter) {
+        return BigDecimal.valueOf(enumToOrdinal(from, converter));
     }
 
     static Map<String, Object> toMap(Object from, Converter converter) {

@@ -2,6 +2,7 @@ package com.cedarsoftware.util.convert;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.time.DayOfWeek;
 import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.EnumSet;
@@ -15,6 +16,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests for Enum conversion support in Converter.
@@ -306,5 +312,56 @@ class EnumConversionsTest {
         @SuppressWarnings("unchecked")
         EnumSet<Day> result = (EnumSet<Day>) (Object) conv.convert(Arrays.asList("MONDAY"), Day.class);
         assertThat(result).contains(Day.MONDAY);
+    }
+
+    /** By its ordinal, as int always was, and as every one of these numbers converts to an enum. */
+    @Test
+    void anEnumConvertsToEveryNumber() {
+        Object[] numbers = {(byte) 4, (short) 4, 4, 4L, 4f, 4d, new BigInteger("4"), new BigDecimal("4")};
+        for (Object number : numbers) {
+            assertTrue(converter.isConversionSupportedFor(DayOfWeek.class, number.getClass()), number.getClass().getName());
+            assertEquals(number, converter.convert(DayOfWeek.FRIDAY, number.getClass()));
+            assertSame(DayOfWeek.FRIDAY, converter.convert(number, DayOfWeek.class));
+        }
+        assertEquals(4L, (long) converter.convert(DayOfWeek.FRIDAY, long.class));
+        assertEquals(4d, (double) converter.convert(DayOfWeek.FRIDAY, double.class));
+        assertEquals((short) 4, (short) converter.convert(DayOfWeek.FRIDAY, short.class));
+        assertEquals((byte) 4, (byte) converter.convert(DayOfWeek.FRIDAY, byte.class));
+        assertEquals(4f, (float) converter.convert(DayOfWeek.FRIDAY, float.class));
+        assertEquals(4, converter.convert(DayOfWeek.FRIDAY, Number.class));
+        assertEquals(4L, converter.convert(DayOfWeek.FRIDAY, AtomicLong.class).get());
+        assertEquals(0L, (long) converter.convert(WithBody.PLUS, long.class));      // a constant with a body
+        assertEquals(1L, (long) converter.convert(WithBody.MINUS, long.class));
+    }
+
+    enum WithBody {
+        PLUS { },
+        MINUS { }
+    }
+
+    @Test
+    void anOrdinalThatDoesNotFitIsRefused() {
+        for (Character.UnicodeScript script : Character.UnicodeScript.values()) {       // more than 128 on Java 11
+            if (script.ordinal() <= Byte.MAX_VALUE) {
+                assertEquals((byte) script.ordinal(), (byte) converter.convert(script, byte.class));
+            } else {
+                assertThrows(IllegalArgumentException.class, () -> converter.convert(script, byte.class));
+            }
+        }
+    }
+
+    /** An array, a list and an EnumSet of constants to an array of any of them. */
+    @Test
+    void enumsToAnArrayOfNumbers() {
+        DayOfWeek[] array = {DayOfWeek.MONDAY, DayOfWeek.FRIDAY};
+        for (Object from : new Object[]{array, Arrays.asList(array), EnumSet.of(DayOfWeek.MONDAY, DayOfWeek.FRIDAY)}) {
+            assertArrayEquals(new int[]{0, 4}, converter.convert(from, int[].class));
+            assertArrayEquals(new long[]{0, 4}, converter.convert(from, long[].class));
+            assertArrayEquals(new Long[]{0L, 4L}, converter.convert(from, Long[].class));
+            assertArrayEquals(new double[]{0, 4}, converter.convert(from, double[].class));
+            assertArrayEquals(new float[]{0, 4}, converter.convert(from, float[].class));
+            assertArrayEquals(new BigDecimal[]{BigDecimal.ZERO, new BigDecimal(4)}, converter.convert(from, BigDecimal[].class));
+            assertArrayEquals(new Object[]{DayOfWeek.MONDAY, DayOfWeek.FRIDAY}, converter.convert(from, Object[].class));
+        }
     }
 }

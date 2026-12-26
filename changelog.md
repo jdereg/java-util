@@ -1,6 +1,12 @@
 ### Revision History
 
-#### 4.120.0 - (unreleased)
+#### 4.120.0 - 2026-12-26
+**Upgrading from 4.119.0 -- what can change a result.** Four entries below say "Action may be needed", and to whom:
+text for a `java.sql.Date` that names no day of the calendar is refused, java-util no longer sets the format of the
+JVM's console, what a collection cannot hold is an `IllegalArgumentException` where it was another exception, and so is
+a map key that the map asked for cannot hold, where the entry was left out.
+
+* **BUILD**: Test scope: `json-io` 4.118.0 → **4.119.0**, released alongside java-util 4.119.0.
 * **BUG FIX**: `TypeUtilities.resolveType()` gives the right arguments for a type of the class that declares it. `Node<T> next` of a `Node<Item>` was a `Node<Object>`, and the `Pair<B, A>` of a `Pair<String, Integer>` a `Pair<String, Integer>`: a type's arguments were resolved against that type itself, where they are written in the class that declares the field. So was the owner of an inner class (`Outer<T>.Inner`). json-io, which asks this for each field of a generic class, read the `value` of the second and later nodes of a chain of `Node<Item>` as a `JsonObject`. `TypeUtilitiesOwnClassArgumentTest` (4).
 * **BUG FIX**: `Converter` keeps a date and time that names no zone as it is written, for the types that hold no zone. It was read in the Converter's zone, by default the JVM's, which moved a time that zone skipped: `"2026-03-08T02:30"` to `LocalDateTime` was `03:30` in New York, where the clocks go forward that night, and `"2011-12-30"` to `LocalDate` was the 31st in Samoa. So did a `Map` to `LocalDateTime`, and with it a `LocalDateTime` that json-io wrote from an `Object` field; and `LocalDateTime` or `LocalDate` to `LocalTime`, `MonthDay`, `YearMonth`, `Year`, `java.sql.Date` and each other. Every other time, text that names a zone, and the types that are an instant (`Instant`, `Date`, `Timestamp`, `ZonedDateTime`) convert as before. `ConverterSkippedTimeTest` (5).
 * **BUG FIX**: `Converter` reads two of its own results back. A `ZoneId` that is an offset, `ZoneId.of("+05:30")`, becomes a `Map` with the key `zoneOffset`, which a `Map` to `ZoneId` or `TimeZone` now accepts. Blank text to `char[]` keeps its characters: a `char[]` holding only a newline came back from its text empty, where `CharBuffer`, `StringBuilder` and `byte[]` kept it.

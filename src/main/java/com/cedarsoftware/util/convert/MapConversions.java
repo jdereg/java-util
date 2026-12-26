@@ -27,11 +27,15 @@ import java.util.BitSet;
 import java.util.Calendar;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Currency;
 import java.util.Date;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.NavigableMap;
+import java.util.SortedMap;
 import java.util.TimeZone;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -802,14 +806,16 @@ final class MapConversions {
         
         String typeName = toType.getName();
         
-        // Collections wrapper types (require static factory methods)
-        // Use contains + endsWith("Map") to catch sorted/navigable variants
-        // e.g., $UnmodifiableSortedMap, $UnmodifiableNavigableMap
-        target.isEmptyMap = typeName.contains("$Empty") && typeName.endsWith("Map");
-        target.isSingletonMap = typeName.contains("$Singleton") && typeName.endsWith("Map");
-        target.isUnmodifiableMap = typeName.contains("$Unmodifiable") && typeName.endsWith("Map");
-        target.isSynchronizedMap = typeName.contains("$Synchronized") && typeName.endsWith("Map");
-        target.isCheckedMap = typeName.contains("$Checked") && typeName.endsWith("Map");
+        // Collections wrapper types (require static factory methods), the sorted and navigable ones among them. Only
+        // java.util.Collections' own: a class of the caller's named Game$EmptyBoardMap is made as any other is.
+        if (typeName.startsWith("java.util.Collections$")) {
+            target.isEmptyMap = typeName.contains("$Empty");
+            target.isSingletonMap = typeName.contains("$Singleton");
+            target.isUnmodifiableMap = typeName.contains("$Unmodifiable");
+            target.isSynchronizedMap = typeName.contains("$Synchronized");
+            target.isCheckedMap = typeName.contains("$Checked");
+            target.isSortedWrapper = SortedMap.class.isAssignableFrom(toType);
+        }
         
         // Interface types (need concrete implementation selection)
         target.isConcurrentMapInterface = toType.getName().equals("java.util.concurrent.ConcurrentMap");
@@ -837,7 +843,7 @@ final class MapConversions {
         
         // Collections wrapper types (static factory methods)
         if (target.isEmptyMap) {
-            return Collections.emptyMap();
+            return target.isSortedWrapper ? Collections.emptyNavigableMap() : Collections.emptyMap();
         }
         
         if (target.isSingletonMap) {
@@ -850,6 +856,14 @@ final class MapConversions {
             }
         }
         
+        if (target.isSortedWrapper) {   // the navigable wrapper is a sorted one too
+            NavigableMap<Object, Object> sorted = new TreeMap<>(source.comparator);
+            copyEntries(sourceMap, sorted, true, false);     // Skip null keys
+            return target.isUnmodifiableMap ? Collections.unmodifiableNavigableMap(sorted)
+                    : target.isSynchronizedMap ? Collections.synchronizedNavigableMap(sorted)
+                    : Collections.checkedNavigableMap(sorted, Object.class, Object.class);
+        }
+
         if (target.isUnmodifiableMap) {
             Map<Object, Object> mutableCopy = new LinkedHashMap<>();
             copyEntries(sourceMap, mutableCopy, false, false);
@@ -878,7 +892,7 @@ final class MapConversions {
         }
         
         if (target.isConcurrentNavigableMapInterface) {
-            ConcurrentNavigableMap<Object, Object> result = new ConcurrentNavigableMapNullSafe<>();
+            ConcurrentNavigableMap<Object, Object> result = new ConcurrentNavigableMapNullSafe<>(source.comparator);
             copyEntries(sourceMap, result, false, false);
             return result;
         }
@@ -909,13 +923,25 @@ final class MapConversions {
             return result;
         }
         
+        if (target.toType == EnumMap.class && source.size > 0) {
+            Class<?> enumClass = enumOfKeys(sourceMap);
+            if (enumClass != null) {
+                Map<Object, Object> result = newEnumMap(enumClass);
+                copyEntries(sourceMap, result, false, false);
+                return result;
+            }
+        }
+
         // ========== UNIVERSAL APPROACH FOR ALL OTHER TYPES ==========
         
         try {
             Map<Object, Object> result;
             
             // Optimization: Use constructor(int initialCapacity) if available
-            if (sourceMap.size() > 0 && hasIntConstructor(target.toType)) {
+            if (source.comparator != null && SortedMap.class.isAssignableFrom(target.toType)
+                    && ReflectionUtils.getConstructor(target.toType, Comparator.class) != null) {
+                result = (Map<Object, Object>) ClassUtilities.newInstance(target.toType, source.comparator);
+            } else if (sourceMap.size() > 0 && hasIntConstructor(target.toType)) {
                 result = (Map<Object, Object>) ClassUtilities.newInstance(target.toType, sourceMap.size());
             } else {
                 result = (Map<Object, Object>) ClassUtilities.newInstance(target.toType, (Object) null);
@@ -941,6 +967,24 @@ final class MapConversions {
         }
     }
     
+    /** The enum all the keys are constants of; null where one is not, or there are two. */
+    private static Class<?> enumOfKeys(Map<?, ?> map) {
+        Class<?> found = null;
+        for (Object key : map.keySet()) {
+            Class<?> enumClass = key == null ? null : ClassUtilities.getClassIfEnum(key.getClass());
+            if (enumClass == null || found != null && found != enumClass) {
+                return null;
+            }
+            found = enumClass;
+        }
+        return found;
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static Map<Object, Object> newEnumMap(Class<?> enumClass) {
+        return (Map<Object, Object>) (Map) new EnumMap(enumClass);
+    }
+
     /**
      * Checks if the target Map class has a constructor that takes a single int parameter.
      * Such constructors are always for initial capacity in Map implementations.
@@ -1002,6 +1046,7 @@ final class MapConversions {
         boolean isUnmodifiableMap;
         boolean isSynchronizedMap;
         boolean isCheckedMap;
+        boolean isSortedWrapper;
         
         // Interface types (need concrete implementation selection)
         boolean isConcurrentMapInterface;

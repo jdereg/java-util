@@ -173,15 +173,19 @@ final class EnumConversions {
     }
 
     private static <T extends Enum<T>> T[] processElement(Object element, EnumSet<T> enumSet, Class<T> enumClass, T[] enumConstants, Converter converter) {
-        if (enumClass.isInstance(element)) {
-            enumSet.add(enumClass.cast(element));
+        // {"name": "SECONDS"} is a constant too
+        Object constant = element instanceof Map ? mapToEnum((Map<?, ?>) element, converter, enumClass) : element;
+        if (enumClass.isInstance(constant)) {
+            enumSet.add(enumClass.cast(constant));
         } else if (element instanceof String) {
             String enumName = ((String) element).trim();
             int maxLength = converter.getOptions().getMaxEnumNameLength();
             if (enumName.length() > maxLength) {
                 throw new IllegalArgumentException("Enum name too long (" + enumName.length() + " chars, max " + maxLength + ") for enum " + enumClass.getName());
             }
-            enumSet.add(Enum.valueOf(enumClass, enumName));
+            if (!enumName.isEmpty()) {          // blank text is null, as it is where one constant is asked for
+                enumSet.add(Enum.valueOf(enumClass, enumName));
+            }
         } else if (element instanceof Number) {
             // Lazy load enum constants when first numeric value is encountered
             if (enumConstants == null) {

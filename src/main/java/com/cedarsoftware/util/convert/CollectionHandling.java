@@ -5,6 +5,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -159,6 +160,8 @@ final class CollectionHandling {
         SPECIAL_HANDLERS.put(CollectionsWrappers.getUnmodifiableSetClass(), (size, source) ->
                 createOptimalSet(source, size));
         SPECIAL_HANDLERS.put(CollectionsWrappers.getUnmodifiableListClass(), (size, source) ->
+                createRandomAccessList(source, size));
+        SPECIAL_HANDLERS.put(Collections.unmodifiableList(new LinkedList<>()).getClass(), (size, source) ->
                 createOptimalList(source, size));
         SPECIAL_HANDLERS.put(CollectionsWrappers.getUnmodifiableCollectionClass(), (size, source) ->
                 createOptimalCollection(source, size));
@@ -171,6 +174,8 @@ final class CollectionHandling {
         SPECIAL_HANDLERS.put(CollectionsWrappers.getSynchronizedSetClass(), (size, source) ->
                 Collections.synchronizedSet(createOptimalSet(source, size)));
         SPECIAL_HANDLERS.put(CollectionsWrappers.getSynchronizedListClass(), (size, source) ->
+                Collections.synchronizedList(createRandomAccessList(source, size)));
+        SPECIAL_HANDLERS.put(Collections.synchronizedList(new LinkedList<>()).getClass(), (size, source) ->
                 Collections.synchronizedList(createOptimalList(source, size)));
         SPECIAL_HANDLERS.put(CollectionsWrappers.getSynchronizedCollectionClass(), (size, source) ->
                 Collections.synchronizedCollection(createOptimalCollection(source, size)));
@@ -195,6 +200,12 @@ final class CollectionHandling {
         });
 
         SPECIAL_HANDLERS.put(CollectionsWrappers.getCheckedListClass(), (size, source) -> {
+            List<?> list = createRandomAccessList(source, size);
+            Class<Object> elementType = (Class<Object>) getElementTypeFromSource(source);
+            return Collections.checkedList((List<Object>) list, elementType);
+        });
+
+        SPECIAL_HANDLERS.put(Collections.checkedList(new LinkedList<>(), Object.class).getClass(), (size, source) -> {
             List<?> list = createOptimalList(source, size);
             Class<Object> elementType = (Class<Object>) getElementTypeFromSource(source);
             return Collections.checkedList((List<Object>) list, elementType);
@@ -227,7 +238,7 @@ final class CollectionHandling {
 
         // JDK Blocking collections. A linked one's int argument is its capacity, a bound: unbounded, as its no-argument
         // constructor makes it (the source's size made a full queue). An ArrayBlockingQueue's capacity is the size, and
-        // neither it nor a PriorityBlockingQueue's initial capacity may be 0 (an empty source).
+        // neither it nor a priority queue's initial capacity may be 0 (an empty source).
         BASE_FACTORIES.put(LinkedBlockingDeque.class, size -> new LinkedBlockingDeque<>());
         BASE_FACTORIES.put(ArrayBlockingQueue.class, size -> new ArrayBlockingQueue<>(Math.max(size, 1)));
         BASE_FACTORIES.put(LinkedBlockingQueue.class, size -> new LinkedBlockingQueue<>());
@@ -243,7 +254,7 @@ final class CollectionHandling {
         // Standard JDK Queue implementations
         BASE_FACTORIES.put(ArrayDeque.class, size -> new ArrayDeque<>(size));
         BASE_FACTORIES.put(LinkedList.class, size -> new LinkedList<>());
-        BASE_FACTORIES.put(PriorityQueue.class, size -> new PriorityQueue<>(size));
+        BASE_FACTORIES.put(PriorityQueue.class, size -> new PriorityQueue<>(Math.max(size, 1)));
 
         // Standard JDK Set implementations
         BASE_FACTORIES.put(TreeSet.class, size -> new TreeSet<>());
@@ -319,7 +330,27 @@ final class CollectionHandling {
             plan -= SPECIAL_FACTORY_LIST.length;
         }
         // Base collection types (always modifiable)
-        return BASE_FACTORY_LIST[plan].apply(sizeOrDefault(source));
+        Collection<?> made = BASE_FACTORY_LIST[plan].apply(sizeOrDefault(source));
+        Comparator<Object> order = orderOf(source);
+        return order == null ? made : inOrder(made, order);
+    }
+
+    /** The comparator a sorted set or a priority queue orders its elements by; null for their natural order. */
+    @SuppressWarnings("unchecked")
+    private static Comparator<Object> orderOf(Object source) {
+        return (Comparator<Object>) (source instanceof SortedSet ? ((SortedSet<?>) source).comparator()
+                : source instanceof PriorityQueue ? ((PriorityQueue<?>) source).comparator()
+                : source instanceof PriorityBlockingQueue ? ((PriorityBlockingQueue<?>) source).comparator() : null);
+    }
+
+    /** The collection made, still empty: one that orders its elements does so as the source did, as a map does. */
+    private static Collection<?> inOrder(Collection<?> made, Comparator<Object> order) {
+        Class<?> type = made.getClass();
+        return type == TreeSet.class ? new TreeSet<>(order)
+                : type == ConcurrentSkipListSet.class ? new ConcurrentSkipListSet<>(order)
+                : type == ConcurrentNavigableSetNullSafe.class ? new ConcurrentNavigableSetNullSafe<>(order)
+                : type == PriorityQueue.class ? new PriorityQueue<>(order)
+                : type == PriorityBlockingQueue.class ? new PriorityBlockingQueue<>(11, order) : made;
     }
 
     /**
@@ -365,23 +396,18 @@ final class CollectionHandling {
 
     // Helper methods to create optimal collection types while preserving characteristics
     private static NavigableSet<?> createOptimalNavigableSet(Object source, int size) {
+        Comparator<Object> order = orderOf(source);
         if (source instanceof ConcurrentNavigableSetNullSafe) {
-            return new ConcurrentNavigableSetNullSafe<>();
+            return new ConcurrentNavigableSetNullSafe<>(order);
         }
         if (source instanceof ConcurrentSkipListSet) {
-            return new ConcurrentSkipListSet<>();
+            return new ConcurrentSkipListSet<>(order);
         }
-        return new TreeSet<>();
+        return new TreeSet<>(order);
     }
 
     private static SortedSet<?> createOptimalSortedSet(Object source, int size) {
-        if (source instanceof ConcurrentNavigableSetNullSafe) {
-            return new ConcurrentNavigableSetNullSafe<>();
-        }
-        if (source instanceof ConcurrentSkipListSet) {
-            return new ConcurrentSkipListSet<>();
-        }
-        return new TreeSet<>();
+        return createOptimalNavigableSet(source, size);
     }
 
     private static Set<?> createOptimalSet(Object source, int size) {
@@ -413,6 +439,11 @@ final class CollectionHandling {
         return new ArrayList<>(size);
     }
 
+    /** For the wrapper Collections makes of a RandomAccess list only: a LinkedList's is another class. */
+    private static List<?> createRandomAccessList(Object source, int size) {
+        return source instanceof LinkedList ? new ArrayList<>(size) : createOptimalList(source, size);
+    }
+
     private static Collection<?> createOptimalCollection(Object source, int size) {
         if (source instanceof Set) {
             return createOptimalSet(source, size);
@@ -437,7 +468,8 @@ final class CollectionHandling {
         if (source instanceof Collection<?>) {
             for (Object element : (Collection<?>) source) {
                 if (element != null) {
-                    return element.getClass();
+                    Class<?> enumClass = ClassUtilities.getClassIfEnum(element.getClass());
+                    return enumClass != null ? enumClass : element.getClass();  // a constant may have its own class
                 }
             }
         }

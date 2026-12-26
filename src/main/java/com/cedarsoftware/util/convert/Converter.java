@@ -49,6 +49,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.Currency;
 import java.util.Date;
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.GregorianCalendar;
 import java.util.HashMap;
@@ -2559,8 +2560,8 @@ public final class Converter {
             }
             return from == null ? Optional.empty() : Optional.ofNullable(convert(from, content));
         }
-        if (from != null && Collection.class.isAssignableFrom(raw)) {
-            Type element = TypeUtilities.inferElementType(toType, Object.class);
+        if (from != null && (Collection.class.isAssignableFrom(raw) || raw == Iterable.class)) {
+            Type element = elementOf(toType);
             if (!asksNothing(element)) {
                 return toCollection(from, raw, element);
             }
@@ -2581,7 +2582,8 @@ public final class Converter {
             return convert(from, raw);          // no enum to make it of: the Converter says so
         }
         List<Object> elements = convertElements(from, raw, element);
-        if (elements == null || raw == List.class || raw == ArrayList.class || raw == Collection.class) {
+        if (elements == null || raw == List.class || raw == ArrayList.class || raw == Collection.class
+                || raw == Iterable.class) {
             return elements;
         }
         return enumSet ? convert(elements, elementClass) : CollectionConversions.collectionOf(elements, raw);
@@ -2607,9 +2609,9 @@ public final class Converter {
             return null;
         }
         List<Object> elements;
-        if (source instanceof Collection) {
-            elements = new ArrayList<>(((Collection<?>) source).size());
-            for (Object item : (Collection<?>) source) {
+        if (source instanceof Iterable) {
+            elements = new ArrayList<>(source instanceof Collection ? ((Collection<?>) source).size() : 10);
+            for (Object item : (Iterable<?>) source) {
                 elements.add(convert(item, element));
             }
         } else {
@@ -2633,6 +2635,11 @@ public final class Converter {
         for (Map.Entry<?, ?> entry : source.entrySet()) {
             entries.put(keys ? convert(entry.getKey(), key) : entry.getKey(),
                     values ? convert(entry.getValue(), value) : entry.getValue());
+        }
+        if (raw == EnumMap.class && TypeUtilities.getRawClass(key).isEnum()) {
+            Map<Object, Object> constants = MapConversions.newEnumMap(TypeUtilities.getRawClass(key));
+            constants.putAll(entries);
+            return constants;
         }
         return raw == Map.class || raw == LinkedHashMap.class ? entries
                 : MapConversions.mapToMapWithTarget(entries, this, raw);
@@ -2706,11 +2713,8 @@ public final class Converter {
         else if (EnumSet.class.isAssignableFrom(sourceType)) {
             if (Collection.class.isAssignableFrom(toType)) {
                 return executeAndCache(sourceType, toType, from,
-                        (fromObj, converter) -> {
-                            Collection<Object> target = (Collection<Object>) CollectionHandling.createCollection(fromObj, toType);
-                            target.addAll((Collection<?>) fromObj);
-                            return target;
-                        });
+                        (fromObj, converter) -> CollectionConversions.collectionToCollection(
+                                (Collection<?>) fromObj, toType));
             }
             if (toType.isArray()) {
                 return executeAndCache(sourceType, toType, from,
@@ -2729,7 +2733,7 @@ public final class Converter {
         }
         // Array source conversions
         else if (sourceType.isArray()) {
-            if (Collection.class.isAssignableFrom(toType)) {
+            if (Collection.class.isAssignableFrom(toType) || toType == Iterable.class) {
                 return executeAndCache(sourceType, toType, from,
                         (fromObj, converter) -> CollectionConversions.arrayToCollection(fromObj, (Class<? extends Collection<?>>) toType));
             } else if (toType.isArray() && !sourceType.getComponentType().equals(toType.getComponentType())) {
@@ -3188,7 +3192,7 @@ public final class Converter {
         // 2. If the target is another array, we must verify that component types differ,
         //    otherwise it's just a no-op (the caller might be expecting a conversion).
         if (sourceType.isArray()) {
-            if (Collection.class.isAssignableFrom(target)) {
+            if (Collection.class.isAssignableFrom(target) || target == Iterable.class) {
                 return true;
             } else {
                 return target.isArray() && !sourceType.getComponentType().equals(target.getComponentType());
@@ -3440,8 +3444,8 @@ public final class Converter {
             return elements;
         }
         Class<?> raw = TypeUtilities.getRawClass(target);
-        if (Collection.class.isAssignableFrom(raw)) {
-            Type element = TypeUtilities.inferElementType(target, Object.class);
+        if (Collection.class.isAssignableFrom(raw) || raw == Iterable.class) {
+            Type element = elementOf(target);
             return elements && !asksNothing(element)
                     && (!EnumSet.class.isAssignableFrom(raw) || TypeUtilities.getRawClass(element).isEnum());
         }
@@ -3472,8 +3476,14 @@ public final class Converter {
         if (Map.class.isAssignableFrom(raw)) {
             return new Type[] {TypeUtilities.inferKeyType(type), TypeUtilities.inferElementType(type, Object.class)};
         }
-        return Collection.class.isAssignableFrom(raw)
-                ? new Type[] {TypeUtilities.inferElementType(type, Object.class)} : null;
+        return Collection.class.isAssignableFrom(raw) || raw == Iterable.class ? new Type[] {elementOf(type)} : null;
+    }
+
+    /** What a Collection's type, or Iterable, says its elements are: Object where it does not say. */
+    private static Type elementOf(Type container) {
+        return TypeUtilities.getRawClass(container) == Iterable.class && container instanceof ParameterizedType
+                ? ((ParameterizedType) container).getActualTypeArguments()[0]
+                : TypeUtilities.inferElementType(container, Object.class);
     }
 
     private static boolean isValidConversion(Convert<?> method) {

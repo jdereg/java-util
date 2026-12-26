@@ -2,8 +2,13 @@ package com.cedarsoftware.util.convert;
 
 import java.util.ArrayDeque;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Deque;
+import java.util.EnumSet;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
+import java.util.LinkedList;
+import java.util.List;
 
 import com.cedarsoftware.util.ArrayUtilities;
 
@@ -44,8 +49,14 @@ import static com.cedarsoftware.util.convert.CollectionHandling.createCollection
  */
 public final class CollectionConversions {
 
-    private CollectionConversions() { }
+    // Kept here: asked for on every conversion, and CollectionsWrappers looks each one up in a map
+    private static final Class<?> EMPTY_COLLECTION = CollectionsWrappers.getEmptyCollectionClass();
+    private static final Class<?> EMPTY_LIST = CollectionsWrappers.getEmptyListClass();
+    private static final Class<?> EMPTY_SET = CollectionsWrappers.getEmptySetClass();
+    private static final Class<?> EMPTY_SORTED_SET = CollectionsWrappers.getEmptySortedSetClass();
+    private static final Class<?> EMPTY_NAVIGABLE_SET = CollectionsWrappers.getEmptyNavigableSetClass();
 
+    private CollectionConversions() { }
 
     /**
      * Converts an array to a collection, supporting special collection types
@@ -56,78 +67,12 @@ public final class CollectionConversions {
      * @param targetType The target collection type
      * @param <T>        The collection class to return
      * @return A collection of the specified target type
+     * @throws IllegalArgumentException if the target type cannot hold an element: a null in an ArrayDeque, elements in
+     *                                  a TreeSet that do not compare with each other
      */
     @SuppressWarnings("unchecked")
     public static <T extends Collection<?>> T arrayToCollection(Object array, Class<T> targetType) {
-        // Determine if the target type requires unmodifiable behavior
-        boolean requiresUnmodifiable = isUnmodifiable(targetType);
-        boolean requiresSynchronized = isSynchronized(targetType);
-
-        // Create the appropriate collection using CollectionHandling
-        Collection<Object> rootCollection = (Collection<Object>) createCollection(array, targetType);
-
-        // If the target represents an empty collection, return it immediately
-        if (isEmptyCollection(targetType)) {
-            return (T) rootCollection;
-        }
-
-        // Cycle-tracking via IdentityHashMap, lazily allocated. The map is only
-        // consulted when a nested array element is encountered (line below); most
-        // conversions are flat, so the previous unconditional alloc+put-root was
-        // wasted work. Mirrors the optimization shipped in ArrayConversions.
-        IdentityHashMap<Object, Object> visited = null;
-
-        // Work queue for iterative processing
-        Deque<ArrayToCollectionWorkItem> queue = new ArrayDeque<>();
-        queue.add(new ArrayToCollectionWorkItem(array, rootCollection, targetType));
-
-        while (!queue.isEmpty()) {
-            ArrayToCollectionWorkItem work = queue.poll();
-            int workLength = ArrayUtilities.getLength(work.sourceArray);
-
-            for (int i = 0; i < workLength; i++) {
-                Object element = ArrayUtilities.getElement(work.sourceArray, i);
-
-                if (element != null && element.getClass().isArray()) {
-                    // Lazy-allocate the visited map on first nested-array encounter
-                    // and seed it with the root mapping.
-                    if (visited == null) {
-                        visited = new IdentityHashMap<>(16);
-                        visited.put(array, rootCollection);
-                    }
-                    // Check if we've already converted this array (circular reference)
-                    if (visited.containsKey(element)) {
-                        // Reuse existing collection - preserves cycles
-                        work.targetCollection.add(visited.get(element));
-                    } else {
-                        // Create new collection for this nested array
-                        Collection<Object> nestedCollection = (Collection<Object>) createCollection(element, work.targetType);
-                        visited.put(element, nestedCollection);
-                        work.targetCollection.add(nestedCollection);
-
-                        // Queue for processing
-                        queue.add(new ArrayToCollectionWorkItem(element, nestedCollection, work.targetType));
-                    }
-                } else {
-                    // Simple element - add directly
-                    work.targetCollection.add(element);
-                }
-            }
-        }
-
-        // If the created collection already matches the target type, return it as is
-        if (targetType.isAssignableFrom(rootCollection.getClass())) {
-            return (T) rootCollection;
-        }
-
-        // If wrapping is required, return the wrapped version
-        if (requiresUnmodifiable) {
-            return (T) getUnmodifiableCollection(rootCollection);
-        }
-        if (requiresSynchronized) {
-            return (T) getSynchronizedCollection(rootCollection);
-        }
-        return (T) rootCollection;
+        return (T) toCollection(array, targetType, true);
     }
 
     /**
@@ -138,95 +83,127 @@ public final class CollectionConversions {
      * @param source     The source collection to convert
      * @param targetType The target collection type
      * @return A collection of the specified target type
+     * @throws IllegalArgumentException if the target type cannot hold an element: a null in an ArrayDeque, elements in
+     *                                  a TreeSet that do not compare with each other
+     */
+    public static Object collectionToCollection(Collection<?> source, Class<?> targetType) {
+        return toCollection(source, targetType, !(source instanceof EnumSet));      // a constant is no collection
+    }
+
+    /** {@code nested}: a collection among a collection's elements, or an array among an array's, is converted too. */
+    private static Object toCollection(Object source, Class<?> targetType, boolean nested) {
+        try {
+            return asSingleton(fill(source, targetType, targetType, nested), targetType);
+        } catch (NullPointerException e) {
+            if (targetType != Deque.class) {
+                throw cannotHold(source, targetType, "null", e);
+            }
+            return fill(source, targetType, LinkedList.class, nested);      // a Deque too, and it takes null
+        } catch (ClassCastException e) {
+            if (isChecked(targetType)) {
+                throw e;        // what a checked collection says of an element that is not of its first one's class
+            }
+            throw cannotHold(source, targetType, "elements that do not compare with each other", e);
+        } catch (StackOverflowError e) {
+            throw cannotHold(source, targetType, "collections nested so deep, or that hold each other", e);
+        }
+    }
+
+    private static IllegalArgumentException cannotHold(Object source, Class<?> targetType, String what, Throwable e) {
+        return new IllegalArgumentException("Cannot convert " + Converter.getShortName(source.getClass()) + " to "
+                + Converter.getShortName(targetType) + ", which cannot hold " + what, e);
+    }
+
+    /**
+     * Makes the collection and fills it. An array among an array's elements, and a collection among a collection's,
+     * becomes a collection of the target type too ({@code nested}).
+     *
+     * @param made the collection type to make: the target type, or another that is one
      */
     @SuppressWarnings("unchecked")
-    public static Object collectionToCollection(Collection<?> source, Class<?> targetType) {
-        // Determine if the target type requires unmodifiable behavior
-        boolean requiresUnmodifiable = isUnmodifiable(targetType);
-        boolean requiresSynchronized = isSynchronized(targetType);
-
-        // Create a modifiable collection of the specified target type
-        Collection<Object> rootCollection = (Collection<Object>) createCollection(source, targetType);
-
-        // If the target represents an empty collection, return it without population
+    private static Object fill(Object source, Class<?> targetType, Class<?> made, boolean nested) {
+        Collection<Object> root = (Collection<Object>) createCollection(source, made);
         if (isEmptyCollection(targetType)) {
-            return rootCollection;
+            return root;
         }
-
-        // Cycle-tracking via IdentityHashMap, lazily allocated. The map is only
-        // consulted when a nested Collection element is encountered; most conversions
-        // are flat, so the previous unconditional alloc+put-root was wasted work.
-        // Mirrors the optimization shipped in ArrayConversions.
-        IdentityHashMap<Object, Object> visited = null;
-
-        // Work queue for iterative processing
-        Deque<CollectionToCollectionWorkItem> queue = new ArrayDeque<>();
-        queue.add(new CollectionToCollectionWorkItem(source, rootCollection, targetType, requiresUnmodifiable, requiresSynchronized));
-
-        while (!queue.isEmpty()) {
-            CollectionToCollectionWorkItem work = queue.poll();
-
-            for (Object element : work.sourceCollection) {
+        Object view = viewOf(root, targetType);
+        if (source instanceof Collection) {
+            if (!nested) {
+                root.addAll((Collection<?>) source);
+                return view;
+            }
+            Iterator<?> elements = ((Collection<?>) source).iterator();
+            while (elements.hasNext()) {
+                Object element = elements.next();
                 if (element instanceof Collection) {
-                    // Lazy-allocate the visited map on first nested-collection encounter
-                    // and seed it with the root mapping.
-                    if (visited == null) {
-                        visited = new IdentityHashMap<>(16);
-                        visited.put(source, rootCollection);
-                    }
-                    // Check if we've already converted this collection (circular reference)
-                    if (visited.containsKey(element)) {
-                        // Reuse existing collection - preserves cycles
-                        work.targetCollection.add(visited.get(element));
-                    } else {
-                        // Create new modifiable collection for this nested collection
-                        Collection<Object> nestedModifiable = (Collection<Object>) createCollection(element, work.targetType);
-
-                        // Wrap it before adding to parent if needed (wrapping is a view, so we can still populate it)
-                        Object nestedToAdd;
-                        if (work.requiresUnmodifiable) {
-                            nestedToAdd = getUnmodifiableCollection(nestedModifiable);
-                        } else if (work.requiresSynchronized) {
-                            nestedToAdd = getSynchronizedCollection(nestedModifiable);
-                        } else {
-                            nestedToAdd = nestedModifiable;
-                        }
-
-                        // Track the wrapped version for cycle detection
-                        visited.put(element, nestedToAdd);
-
-                        // Add wrapped version to parent
-                        work.targetCollection.add(nestedToAdd);
-
-                        // Queue the MODIFIABLE version for processing (so we can populate it)
-                        queue.add(new CollectionToCollectionWorkItem(
-                            (Collection<?>) element,
-                            nestedModifiable,  // Process the modifiable version
-                            work.targetType,
-                            work.requiresUnmodifiable,
-                            work.requiresSynchronized
-                        ));
-                    }
-                } else {
-                    // Simple element - add directly
-                    work.targetCollection.add(element);
+                    fillNested(source, new Filling(elements, root, view), element, targetType, made);
+                    return view;
                 }
+                root.add(element);
+            }
+        } else if (source instanceof Object[]) {
+            Object[] elements = (Object[]) source;
+            for (int i = 0; i < elements.length; i++) {
+                Object element = elements[i];
+                if (element != null && element.getClass().isArray()) {
+                    fillNested(source, new Filling(source, i + 1, root, view), element, targetType, made);
+                    return view;
+                }
+                root.add(element);
+            }
+        } else {
+            int length = ArrayUtilities.getLength(source);
+            for (int i = 0; i < length; i++) {
+                root.add(ArrayUtilities.getElement(source, i));
             }
         }
+        return view;
+    }
 
-        // If the created collection already matches the target type, return it as is
-        if (targetType.isAssignableFrom(rootCollection.getClass())) {
-            return rootCollection;
+    /**
+     * The rest of {@link #fill}, from the first element that is itself an array or a collection. Each is given its own
+     * elements before it is added: a set hashes, or compares, what it is given, and took two lists for one while both
+     * were empty. No recursion, so they may be nested as deep as they like, and one that holds itself is kept.
+     */
+    @SuppressWarnings("unchecked")
+    private static void fillNested(Object source, Filling filling, Object element, Class<?> targetType, Class<?> made) {
+        boolean arrays = !(source instanceof Collection);
+        IdentityHashMap<Object, Object> views = new IdentityHashMap<>(16);  // what was made of each source
+        views.put(source, filling.view);
+        Deque<Filling> holders = new ArrayDeque<>();                        // those waiting for the one being filled
+        while (true) {
+            boolean toConvert = arrays ? element != null && element.getClass().isArray()
+                    : element instanceof Collection;
+            Object view = toConvert ? views.get(element) : element;
+            if (toConvert && view == null) {
+                Collection<Object> nested = (Collection<Object>) createCollection(element, made);
+                view = viewOf(nested, targetType);
+                views.put(element, view);
+                holders.push(filling);
+                filling = arrays ? new Filling(element, 0, nested, view)
+                        : new Filling(((Collection<?>) element).iterator(), nested, view);
+            } else {
+                filling.target.add(view);
+            }
+            while (!filling.hasNext()) {
+                if (holders.isEmpty()) {
+                    return;
+                }
+                Object filled = filling.view;
+                filling = holders.pop();
+                filling.target.add(filled);
+            }
+            element = filling.next();
         }
+    }
 
-        // If wrapping is required, return the wrapped version
-        if (requiresUnmodifiable) {
-            return getUnmodifiableCollection(rootCollection);
+    /** The collection as the target type: itself, or a wrapper of it, which shows what it is given afterwards. */
+    private static Object viewOf(Collection<Object> made, Class<?> targetType) {
+        if (targetType.isInstance(made)) {
+            return made;
         }
-        if (requiresSynchronized) {
-            return getSynchronizedCollection(rootCollection);
-        }
-        return rootCollection;
+        return isUnmodifiable(targetType) ? getUnmodifiableCollection(made)
+                : isSynchronized(targetType) ? getSynchronizedCollection(made) : made;
     }
 
     /**
@@ -238,15 +215,23 @@ public final class CollectionConversions {
      * @param targetType the collection type to make
      * @return a collection of the target type
      */
-    @SuppressWarnings("unchecked")
     static Object collectionOf(Collection<?> elements, Class<?> targetType) {
-        Collection<Object> made = (Collection<Object>) createCollection(elements, targetType);
-        if (isEmptyCollection(targetType)) {
+        return toCollection(elements, targetType, false);
+    }
+
+    /** Collections.singletonList() or singleton(), where its class is asked for and there is the one element. */
+    private static Object asSingleton(Object made, Class<?> targetType) {
+        if (targetType.isInstance(made) || ((Collection<?>) made).size() != 1) {
             return made;
         }
-        made.addAll(elements);
-        // a synchronized or checked target's collection is made wrapped already; an unmodifiable one is filled first
-        return isUnmodifiable(targetType) ? getUnmodifiableCollection(made) : made;
+        Object element = ((Collection<?>) made).iterator().next();
+        Object single = List.class.isAssignableFrom(targetType) ? Collections.singletonList(element)
+                : Collections.singleton(element);
+        return targetType.isInstance(single) ? single : made;
+    }
+
+    private static boolean isChecked(Class<?> targetType) {
+        return CollectionsWrappers.getCheckedCollectionClass().isAssignableFrom(targetType);
     }
 
     /**
@@ -254,46 +239,42 @@ public final class CollectionConversions {
      * collection wrapper classes.
      */
     private static boolean isEmptyCollection(Class<?> targetType) {
-        return CollectionsWrappers.getEmptyCollectionClass().isAssignableFrom(targetType)
-                || CollectionsWrappers.getEmptyListClass().isAssignableFrom(targetType)
-                || CollectionsWrappers.getEmptySetClass().isAssignableFrom(targetType)
-                || CollectionsWrappers.getEmptySortedSetClass().isAssignableFrom(targetType)
-                || CollectionsWrappers.getEmptyNavigableSetClass().isAssignableFrom(targetType);
+        return EMPTY_COLLECTION.isAssignableFrom(targetType)
+                || EMPTY_LIST.isAssignableFrom(targetType)
+                || EMPTY_SET.isAssignableFrom(targetType)
+                || EMPTY_SORTED_SET.isAssignableFrom(targetType)
+                || EMPTY_NAVIGABLE_SET.isAssignableFrom(targetType);
     }
 
-    /**
-     * Work item for iterative array-to-collection conversion.
-     * Holds the state needed to process one array during the conversion.
-     */
-    private static class ArrayToCollectionWorkItem {
-        final Object sourceArray;
-        final Collection<Object> targetCollection;
-        final Class<?> targetType;
+    /** An array or a collection being read, how far, and the collection its elements go to. */
+    private static final class Filling {
+        final Collection<Object> target;
+        final Object view;
+        private final Iterator<?> elements;
+        private final Object array;
+        private int index;
 
-        ArrayToCollectionWorkItem(Object sourceArray, Collection<Object> targetCollection, Class<?> targetType) {
-            this.sourceArray = sourceArray;
-            this.targetCollection = targetCollection;
-            this.targetType = targetType;
+        Filling(Iterator<?> elements, Collection<Object> target, Object view) {
+            this.elements = elements;
+            this.array = null;
+            this.target = target;
+            this.view = view;
         }
-    }
 
-    /**
-     * Work item for iterative collection-to-collection conversion.
-     * Holds the state needed to process one collection during the conversion.
-     */
-    private static class CollectionToCollectionWorkItem {
-        final Collection<?> sourceCollection;
-        final Collection<Object> targetCollection;
-        final Class<?> targetType;
-        final boolean requiresUnmodifiable;
-        final boolean requiresSynchronized;
+        Filling(Object array, int index, Collection<Object> target, Object view) {
+            this.elements = null;
+            this.array = array;
+            this.index = index;
+            this.target = target;
+            this.view = view;
+        }
 
-        CollectionToCollectionWorkItem(Collection<?> sourceCollection, Collection<Object> targetCollection, Class<?> targetType, boolean requiresUnmodifiable, boolean requiresSynchronized) {
-            this.sourceCollection = sourceCollection;
-            this.targetCollection = targetCollection;
-            this.targetType = targetType;
-            this.requiresUnmodifiable = requiresUnmodifiable;
-            this.requiresSynchronized = requiresSynchronized;
+        boolean hasNext() {
+            return elements != null ? elements.hasNext() : index < ArrayUtilities.getLength(array);
+        }
+
+        Object next() {
+            return elements != null ? elements.next() : ArrayUtilities.getElement(array, index++);
         }
     }
 }

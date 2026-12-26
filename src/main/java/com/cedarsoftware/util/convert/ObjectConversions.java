@@ -68,12 +68,12 @@ final class ObjectConversions {
         }
         
         // Handle Records specially - delegate to MapConversions
-        if (ReflectionUtils.isRecord(from.getClass())) {
-            return MapConversions.recordToMap(from, converter);
-        }
-        
-        // Handle regular objects with field traversal
-        return traverseObjectFields(from, converter);
+        Map<?, ?> fields = ReflectionUtils.isRecord(from.getClass()) ? MapConversions.recordToMap(from, converter)
+                : traverseObjectFields(from, converter);
+
+        // Handle regular objects with field traversal; another Map type (TreeMap) is made of the fields
+        return toType == null || toType.isInstance(fields) ? fields
+                : MapConversions.mapToMapWithTarget(fields, converter, toType);
     }
     
     /**

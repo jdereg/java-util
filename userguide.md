@@ -3643,6 +3643,13 @@ Integer[] numArray = converter.convert(numbers, Integer[].class);
 Object[] enumArray = {Day.MONDAY, "TUESDAY", 3};
 EnumSet<Day> days = (EnumSet<Day>)(Object)converter.convert(enumArray, Day.class);
 ```
+- A collection among a collection's elements, and an array among an array's, becomes one of the target type too:
+  `[["a"],["b"]]` to a `Set` is a set of two sets.
+- A sorted set, a sorted map or a priority queue made from another keeps its comparator.
+- An object converts to a `Map` of its fields, of the kind asked for (`TreeMap.class`, `ConcurrentHashMap.class`).
+- What the type cannot hold is an `IllegalArgumentException` that says so: a null in an `ArrayDeque`, a number and a text
+  in a `TreeSet`. Two exceptions, for maps: a null key or value is left out of a `ConcurrentHashMap`, a
+  `ConcurrentSkipListMap` and, for a key, a `TreeMap`, and so is a key that does not compare with the others.
 
 **Generic Types:**
 

@@ -969,6 +969,18 @@ final class MapConversions {
         }
     }
     
+    /** Whether a Map of this type can be made: not where it is abstract, or an EnumMap, whose enum is not known. */
+    static boolean canMake(Class<?> toType, Converter converter) {
+        if (toType.isAssignableFrom(LinkedHashMap.class)) {
+            return true;
+        }
+        try {
+            return toType.isInstance(mapToMapWithTarget(Collections.emptyMap(), converter, toType));
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
     /** The enum all the keys are constants of; null where one is not, or there are two. */
     private static Class<?> enumOfKeys(Map<?, ?> map) {
         Class<?> found = null;

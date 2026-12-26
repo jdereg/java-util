@@ -230,9 +230,67 @@ class ConverterInstanceBugTest {
     void testSupportQueryDoesNotPoisonObjectToMapFallback() {
         Converter converter = new Converter(new DefaultConverterOptions());
 
-        assertFalse(converter.isConversionSupportedFor(SimplePojo.class, Map.class));
+        assertTrue(converter.isConversionSupportedFor(SimplePojo.class, Map.class));
         Map<?, ?> result = converter.convert(new SimplePojo(), Map.class);
         assertNotNull(result);
         assertEquals(7, result.get("x"));
+    }
+
+    static class Asked extends SimplePojo {
+    }
+
+    static class Converted extends SimplePojo {
+    }
+
+    static abstract class NoMapToMake extends java.util.AbstractMap<Object, Object> {
+    }
+
+    /** The answer was no until the first conversion, and yes from then on, for every Converter in the JVM. */
+    @Test
+    void anObjectConvertsToAMapBeforeAndAfterTheFirstConversion() {
+        Converter converter = new Converter(new DefaultConverterOptions());
+        for (Class<?> type : new Class<?>[]{Map.class, LinkedHashMap.class, java.util.HashMap.class,
+                java.util.TreeMap.class, java.util.SortedMap.class, java.util.AbstractMap.class,
+                java.util.Properties.class, java.util.concurrent.ConcurrentHashMap.class}) {
+            assertTrue(converter.isConversionSupportedFor(Asked.class, type), type.getName());
+            Object asked = converter.convert(new Asked(), type);        // by what the question kept
+            Object converted = converter.convert(new Converted(), type);
+            assertTrue(type.isInstance(asked), type.getName());
+            assertEquals(7, ((Map<?, ?>) asked).get("x"), type.getName());
+            assertEquals(asked, converted, type.getName());
+            assertTrue(converter.isConversionSupportedFor(Converted.class, type), type.getName());
+        }
+        // A type it cannot make, and what is no object: no, before and after
+        for (int i = 0; i < 2; i++) {
+            assertFalse(converter.isConversionSupportedFor(Asked.class, java.util.EnumMap.class));
+            assertFalse(converter.isConversionSupportedFor(Asked.class, NoMapToMake.class));
+            assertFalse(converter.isConversionSupportedFor(java.util.ArrayList.class, Map.class));
+            assertFalse(converter.isConversionSupportedFor(int[].class, Map.class));
+            assertFalse(converter.isConversionSupportedFor(Runnable.class, Map.class));
+            assertThrows(IllegalArgumentException.class, () -> converter.convert(new Asked(), java.util.EnumMap.class));
+            assertThrows(IllegalArgumentException.class, () -> converter.convert(new Asked(), NoMapToMake.class));
+        }
+    }
+
+    public static class OddMap extends java.util.HashMap<Object, Object> {
+        public OddMap(String name) {
+        }
+    }
+
+    /** By the conversion to Map the class has: fields of a JDK class, which Java 17 closes, gave an empty map. */
+    @Test
+    void anotherKindOfMapHoldsWhatTheMapHolds() {
+        Converter converter = new Converter(new DefaultConverterOptions());
+        for (Object from : new Object[]{5, 'c', new java.math.BigDecimal("1.5"), java.util.UUID.randomUUID(),
+                java.time.LocalDate.of(2026, 1, 2), Thread.State.NEW, new SimplePojo()}) {
+            Map<?, ?> map = converter.convert(from, Map.class);
+            assertFalse(map.isEmpty(), from.toString());
+            for (Class<?> type : new Class<?>[]{java.util.AbstractMap.class, OddMap.class, java.util.TreeMap.class}) {
+                assertTrue(converter.isConversionSupportedFor(from.getClass(), type), type.getName());
+                Object other = converter.convert(from, type);
+                assertTrue(type.isInstance(other), type.getName());
+                assertEquals(map, other, type.getName());
+            }
+        }
     }
 }

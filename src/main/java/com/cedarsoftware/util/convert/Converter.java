@@ -2460,28 +2460,31 @@ public final class Converter {
         }
 
         // Universal Object → Map conversion (only when no specific converter exists)
-        if (!(from instanceof Map) && Map.class.isAssignableFrom(toType)) {
-            // Skip collections and arrays - they have their own conversion paths
-            if (!(from != null && from.getClass().isArray() || from instanceof Collection)) {
-                // Create cached converter for Object→Map conversion
-                final Class<?> finalToType = toType;
-                Convert<?> objectConverter = (fromObj, converter) -> ObjectConversions.objectToMapWithTarget(fromObj, converter, finalToType);
-
-                // Execute and cache successful conversions. A result that is not of the requested type (a Map type
-                // that cannot be made: abstract, say) is no conversion.
-                Object result = objectConverter.convert(from, this);
-                if (result == null) {
-                    return null;
-                }
-                if (toType.isInstance(result)) {
-                    cacheConverter(sourceType, toType, objectConverter);
-                    return (T) result;
-                }
+        if (isObjectToMap(sourceType, toType)) {
+            if (from == null) {
+                return null;
             }
+            Convert<?> objectConverter = objectToMap(toType);
+            T result = (T) objectConverter.convert(from, this);
+            cacheConverter(sourceType, toType, objectConverter);
+            return result;
         }
 
         throw new IllegalArgumentException("Unsupported conversion, source type [" + name(from) +
                 "] target type '" + getShortName(toType) + "'");
+    }
+
+    /**
+     * True where the last thing {@link #convert(Object, Class)} tries, a Map of the object's fields, applies: a class
+     * of objects, to Map or a type of Map. A collection, an array and a Map have conversions of their own.
+     */
+    private static boolean isObjectToMap(Class<?> source, Class<?> target) {
+        return Map.class.isAssignableFrom(target) && !source.isInterface() && !source.isArray()
+                && !Collection.class.isAssignableFrom(source) && !Map.class.isAssignableFrom(source);
+    }
+
+    private static Convert<?> objectToMap(Class<?> toType) {
+        return (from, converter) -> ObjectConversions.objectToMapWithTarget(from, converter, toType);
     }
 
     /**
@@ -3284,6 +3287,7 @@ public final class Converter {
      *       that component type conversions are supported</li>
      *   <li>Inherited conversions (via superclasses and implemented interfaces)</li>
      * </ol>
+     * <p>A class with no conversion of its own still converts to a {@code Map}, of its fields.</p>
      *
      * <p>For array conversions, this method performs a deep check to ensure both the array types
      * and their component types can be converted. For example, when checking if a String[] can be
@@ -3297,8 +3301,7 @@ public final class Converter {
      * the pair; a particular value can still fail it ({@code "abc"} to {@code Integer}, or a {@code Map} without the
      * keys a {@code LocalDate} is built from). {@code false} means it has none for the classes as named, and
      * {@link #convert(Object, Class)} can still succeed for a particular value: a value that is already an instance of
-     * the target is returned as it is ({@code String} to {@code Object} is {@code false}), an object of a class with
-     * fields becomes a {@code Map} of them, and a broad pair whose outcome depends on the value ({@code Map} to
+     * the target is returned as it is ({@code String} to {@code Object} is {@code false}), and a broad pair whose outcome depends on the value ({@code Map} to
      * {@code Map}, {@code Object} to {@code String}) answers {@code false}. Ask with the value's own class for the
      * closest answer ({@code LinkedHashMap} to {@code Map} is {@code true}); to know about one value, convert it.</p>
      *
@@ -3364,6 +3367,12 @@ public final class Converter {
         method = getInheritedConverter(source, target);
         if (isValidConversion(method)) {
             cacheConverter(source, target, method);
+            return true;
+        }
+
+        // Last, as convert() does: an object to a Map of its fields.
+        if (isObjectToMap(source, target) && MapConversions.canMake(target, this)) {
+            cacheConverter(source, target, objectToMap(target));
             return true;
         }
 

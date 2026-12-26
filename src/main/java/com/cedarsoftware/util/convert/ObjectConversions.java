@@ -60,6 +60,13 @@ final class ObjectConversions {
             return MapConversions.mapToMapWithTarget(from, converter, toType);
         }
         
+        // Another kind of Map is made of what the object is as a Map, by its own conversion if it has one (a UUID)
+        if (toType != null && toType != Map.class) {
+            Map<?, ?> map = converter.convert(from, Map.class);
+            return map == null || toType.isInstance(map) ? map
+                    : MapConversions.mapToMapWithTarget(map, converter, toType);
+        }
+
         // Handle primitives and wrapper types
         if (isPrimitiveOrWrapper(from.getClass())) {
             Map<String, Object> result = new LinkedHashMap<>();
@@ -68,12 +75,8 @@ final class ObjectConversions {
         }
         
         // Handle Records specially - delegate to MapConversions
-        Map<?, ?> fields = ReflectionUtils.isRecord(from.getClass()) ? MapConversions.recordToMap(from, converter)
+        return ReflectionUtils.isRecord(from.getClass()) ? MapConversions.recordToMap(from, converter)
                 : traverseObjectFields(from, converter);
-
-        // Handle regular objects with field traversal; another Map type (TreeMap) is made of the fields
-        return toType == null || toType.isInstance(fields) ? fields
-                : MapConversions.mapToMapWithTarget(fields, converter, toType);
     }
     
     /**

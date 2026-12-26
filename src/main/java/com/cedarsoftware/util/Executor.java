@@ -101,7 +101,6 @@ public class Executor {
     private static final long TERMINATION_WAIT_SECONDS = 5L;
     private static final boolean IS_WINDOWS = System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("windows");
     private static final Logger LOG = Logger.getLogger(Executor.class.getName());
-    static { LoggingConfig.init(); }
     
     /**
      * Checks if command execution is enabled.

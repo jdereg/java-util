@@ -97,7 +97,6 @@ public final class UniqueIdGenerator {
 
     // ---- Logging ----
     private static final Logger LOG = Logger.getLogger(UniqueIdGenerator.class.getName());
-    static { LoggingConfig.init(); }
 
     // ---- Encoding constants ----
     // IDs end with two digits reserved for serverId; increment step = 100 to preserve that suffix.

@@ -148,7 +148,6 @@ public final class IOUtilities {
     private static volatile int cachedMaxDecompressionSize = defaultMaxInMemorySize();
     private static volatile String cachedAllowedProtocolsProperty = DEFAULT_ALLOWED_PROTOCOLS;
     private static volatile String[] cachedAllowedProtocols = {"http", "https", "file", "jar"};
-    static { LoggingConfig.init(); }
 
     private static void debug(String msg, Exception e) {
         if (DEBUG) {

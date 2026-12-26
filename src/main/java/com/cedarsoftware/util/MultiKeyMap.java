@@ -274,9 +274,6 @@ public final class MultiKeyMap<V> implements ConcurrentMap<Object, V> {
 
     private static final Logger LOG = Logger.getLogger(MultiKeyMap.class.getName());
 
-    static {
-        LoggingConfig.init();
-    }
 
     // Sentinels as custom objects - identity-based equality prevents user key collisions
     private static final Object OPEN = new Object() {

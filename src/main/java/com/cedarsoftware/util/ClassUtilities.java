@@ -215,9 +215,6 @@ import static com.cedarsoftware.util.ExceptionUtilities.safelyIgnoreException;
 public class ClassUtilities {
 
     private static final Logger LOG = Logger.getLogger(ClassUtilities.class.getName());
-    static {
-        LoggingConfig.init();
-    }
     
     /**
      * Custom WeakReference that remembers its key name for cleanup via ReferenceQueue

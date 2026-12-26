@@ -20,9 +20,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.logging.Formatter;
-import java.util.logging.Handler;
-import java.util.logging.LogManager;
 
 import com.cedarsoftware.util.convert.Converter;
 import com.cedarsoftware.util.convert.DefaultConverterOptions;
@@ -40,11 +37,6 @@ class LibraryUnloadingTest {
 
     @Test
     void aDiscardedCopyIsCollected() throws Exception {
-        Handler[] handlers = LogManager.getLogManager().getLogger("").getHandlers();
-        Formatter[] formatters = new Formatter[handlers.length];
-        for (int i = 0; i < handlers.length; i++) {
-            formatters[i] = handlers[i].getFormatter();
-        }
         ExecutorService serversThread = Executors.newSingleThreadExecutor();    // lives on, as a server's threads do
         try {
             AtomicReference<WeakReference<ClassLoader>> ref = new AtomicReference<>();
@@ -52,10 +44,6 @@ class LibraryUnloadingTest {
                 ref.set(useACopy());
                 return null;
             }).get(60, TimeUnit.SECONDS);
-            // The copy gave the JVM's console handler a formatter of its own (LoggingConfig.init()), which holds it
-            for (int i = 0; i < handlers.length; i++) {
-                handlers[i].setFormatter(formatters[i]);
-            }
             assertTrue(goes(ref.get()), "something still holds the discarded copy of java-util");
         } finally {
             serversThread.shutdownNow();

@@ -7617,7 +7617,8 @@ For additional support or to report issues, please refer to the project's GitHub
 [Source](/src/main/java/com/cedarsoftware/util/LoggingConfig.java)
 
 `LoggingConfig` applies a consistent console format for `java.util.logging`.
-Call `LoggingConfig.init()` once during application startup. You may supply a
+Call `LoggingConfig.init()` once during application startup. `java-util` does not call it itself (it did through 4.119.0):
+the format of the JVM's console is the application's to choose. You may supply a
 custom timestamp pattern via `LoggingConfig.init("yyyy/MM/dd HH:mm:ss")` or the
 system property `ju.log.dateFormat`.
 
@@ -7641,7 +7642,7 @@ public static void main(String[] args) {
 }
 ```
 
-You may also start the JVM with
+The pattern `LoggingConfig.init()` uses can also be given when the JVM is started:
 
 ```bash
 java -Dju.log.dateFormat="HH:mm:ss.SSS" -jar your-app.jar

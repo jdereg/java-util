@@ -14,7 +14,8 @@ import java.util.logging.Logger;
 
 /**
  * Configures java.util.logging to use a uniform log format similar to
- * popular frameworks like SLF4J/Logback.
+ * popular frameworks like SLF4J/Logback. For an application to call, once, as it starts: java-util and json-io leave
+ * the format of the JVM's console to it.
  */
 public final class LoggingConfig {
     private static final String DATE_FORMAT_PROP = "ju.log.dateFormat";

@@ -69,9 +69,6 @@ public class TTLCache<K, V> implements Map<K, V>, AutoCloseable {
     private static final int SIZE_CLEANUP_SAMPLES = 4;
 
     private static final Logger LOG = Logger.getLogger(TTLCache.class.getName());
-    static {
-        LoggingConfig.init();
-    }
 
     // Static ScheduledExecutorService with a single thread
     private static volatile ScheduledExecutorService scheduler = createScheduler();

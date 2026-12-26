@@ -125,7 +125,6 @@ import java.util.logging.Logger;
 public class Traverser {
 
     private static final Logger LOG = Logger.getLogger(Traverser.class.getName());
-    static { LoggingConfig.init(); }
 
     // Default security limits
     private static final int DEFAULT_MAX_STACK_DEPTH = 1000000;  // 1M depth for heap-based traversal

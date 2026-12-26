@@ -26,7 +26,6 @@ import java.util.logging.Logger;
 public class InetAddressUtilities
 {
     private static final Logger LOG = Logger.getLogger(InetAddressUtilities.class.getName());
-    static { LoggingConfig.init(); }
     private InetAddressUtilities() {
         super();
     }

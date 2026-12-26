@@ -275,9 +275,6 @@ public class CompactMap<K, V> implements Map<K, V> {
     private static final Map<String, ReentrantLock> CLASS_LOCKS = new ConcurrentHashMap<>();
 
     private static final Logger LOG = Logger.getLogger(CompactMap.class.getName());
-    static {
-        LoggingConfig.init();
-    }
 
     /**
      * System property bounding compactSize (default 256). The array is scanned on every lookup and copied on every

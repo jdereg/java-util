@@ -131,9 +131,6 @@ public final class SystemUtilities {
     private static final int JDK_MINOR_VERSION = JDK_VERSION[1];
     private static final Logger LOG = Logger.getLogger(SystemUtilities.class.getName());
 
-    static {
-        LoggingConfig.init();
-    }
 
     // Default sensitive variable patterns: what applies when the property is not set
     private static final String DEFAULT_SENSITIVE_VARIABLE_PATTERNS =

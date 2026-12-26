@@ -49,7 +49,6 @@ import com.cedarsoftware.util.ByteUtilities;
 import com.cedarsoftware.util.ClassUtilities;
 import com.cedarsoftware.util.ConcurrentHashMapNullSafe;
 import com.cedarsoftware.util.ConcurrentNavigableMapNullSafe;
-import com.cedarsoftware.util.LoggingConfig;
 import com.cedarsoftware.util.ReflectionUtils;
 import com.cedarsoftware.util.StringUtilities;
 import com.cedarsoftware.util.geom.Color;
@@ -80,7 +79,6 @@ import static com.cedarsoftware.util.convert.Converter.getShortName;
  */
 final class MapConversions {
     private static final Logger LOG = Logger.getLogger(MapConversions.class.getName());
-    static { LoggingConfig.init(); }
     
     static final String V = "_v";
     static final String VALUE = "value";

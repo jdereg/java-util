@@ -8168,6 +8168,7 @@ capability:
 | Dynamic proxies | `java.lang.reflect.Proxy` (every `$Proxy` class, on every JDK), `java.beans.EventHandler` |
 | Network I/O in a constructor | `Socket`, `ServerSocket`, `DatagramSocket`, `URLConnection`, `InetSocketAddress` (resolves the host) |
 | File create/truncate in a constructor | `FileOutputStream`, `FileWriter`, `RandomAccessFile`, `PrintStream`, `PrintWriter`, `java.util.Formatter`, `FileImageOutputStream` |
+| File opened for reading in a constructor | `FileInputStream`, `FileReader` |
 | File delete in a constructor | `java.util.zip.ZipFile` (its `OPEN_DELETE` mode), and so `JarFile` |
 | Logging | `java.util.logging.Handler` (every handler: `FileHandler` opens a file, `SocketHandler` a socket), `LogManager` |
 | Thread start in a constructor | `java.util.Timer` |
@@ -8186,8 +8187,8 @@ classes that merely extend or implement an internal type (`java.nio.DirectByteBu
 resolvable: `sun.util.calendar.ZoneInfo` (a `TimeZone`), `sun.nio.fs.UnixPath` /
 `sun.nio.fs.WindowsPath` (a `Path`), and the `sun.nio.cs.*` `Charset` implementations.
 
-Read-side file I/O (`FileInputStream`, `FileReader`) is deliberately **not** blocked: opening a read
-handle is not a side effect on the order of spawning a process or truncating a file.
+A class whose constructor opens a file is refused, for reading as for writing. (`FileInputStream` and
+`FileReader` were allowed up to 4.119.0.) `File` and `Path` are not blocked: they only name a file.
 
 **Precedence**, highest first:
 1. An explicit unblock matching the class or a supertype.

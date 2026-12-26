@@ -1,11 +1,18 @@
 package com.cedarsoftware.util;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileReader;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.context.support.ClassPathXmlApplicationContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -167,6 +174,29 @@ class ClassUtilitiesIndirectLoaderSecurityTest {
                 .isTrue();
     }
 
+    /** To read a file is refused as to write one is: up to 4.119.0 these two opened the file they were given. */
+    @Test
+    void aClassThatOpensAFileForReadingIsRefused(@TempDir Path dir) throws Exception {
+        Path file = Files.write(dir.resolve("private.txt"), "private".getBytes(StandardCharsets.UTF_8));
+
+        for (Class<?> c : new Class<?>[] {FileInputStream.class, FileReader.class}) {
+            assertThatThrownBy(() -> ClassUtilities.forName(c.getName(), getClass().getClassLoader()))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessageContaining(c.getName());
+            assertThatThrownBy(() -> ClassUtilities.newInstance(c, named("name", file.toString())))
+                    .isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> ClassUtilities.newInstance(c, named("file", file.toFile())))
+                    .isInstanceOf(SecurityException.class);
+        }
+
+        // An application that wants one says so
+        ClassUtilities.SecurityChecker.allowClass("java.io.FileInputStream");
+        try (InputStream in = (InputStream) ClassUtilities.newInstance(FileInputStream.class,
+                named("name", file.toString()))) {
+            assertThat(in.read()).isEqualTo('p');
+        }
+    }
+
     // ========== Ordinary data classes must remain constructible ==========
 
     @Test
@@ -175,10 +205,9 @@ class ClassUtilitiesIndirectLoaderSecurityTest {
         assertThat(dto).isInstanceOf(Dto.class);
         assertThat(((Dto) dto).value).isEqualTo("hello");
 
-        // Read-side file I/O is deliberately left constructible - opening a handle is not a
-        // side effect on the order of spawning a process or writing a file.
-        assertThat(ClassUtilities.SecurityChecker.isSecurityBlocked(java.io.FileInputStream.class)).isFalse();
-        assertThat(ClassUtilities.SecurityChecker.isSecurityBlocked(java.io.FileReader.class)).isFalse();
+        // They name a file, and open none
+        assertThat(ClassUtilities.SecurityChecker.isSecurityBlocked(java.io.File.class)).isFalse();
+        assertThat(ClassUtilities.SecurityChecker.isSecurityBlocked(java.nio.file.Path.class)).isFalse();
         assertThat(ClassUtilities.SecurityChecker.isSecurityBlocked(String.class)).isFalse();
         assertThat(ClassUtilities.SecurityChecker.isSecurityBlocked(java.util.ArrayList.class)).isFalse();
     }

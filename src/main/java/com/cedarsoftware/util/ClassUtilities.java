@@ -4689,6 +4689,12 @@ public class ClassUtilities {
                 "java.util.Formatter",               // (String fileName) / (File)
                 "javax.imageio.stream.FileImageOutputStream",
 
+                // --- Constructors that open an attacker-named file for reading: it stays open until the object is
+                // collected, and what it holds is there for whatever the object is handed to. RandomAccessFile and
+                // ZipFile, which open one too, are refused above and below.
+                "java.io.FileInputStream",
+                "java.io.FileReader",
+
                 // --- Constructors that DELETE an attacker-named file: ZipFile's OPEN_DELETE mode.
                 // Covers java.util.jar.JarFile through the supertype walk.
                 "java.util.zip.ZipFile",

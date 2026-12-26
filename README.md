@@ -34,7 +34,7 @@ A collection of high-performance Java utilities designed to enhance standard Jav
 
 Available on [Maven Central](https://central.sonatype.com/search?q=java-util&namespace=com.cedarsoftware).
 This library has <b>no dependencies</b> on other libraries for runtime.
-The`.jar`file is `~850K` and works with `JDK 1.8`+.
+The`.jar`file is `~1 MB` and works with `JDK 1.8`+.
 The `.jar` file classes are version 52 `(JDK 1.8)`. Built with `-parameters`,
 so reflection-based tools (constructor discovery, dependency injection,
 etc.) see real parameter names.
@@ -77,7 +77,7 @@ etc.) see real parameter names.
 Optimized for modern cloud deployments and container environments:
 
 **Technical Characteristics:**
-- **Minimal Footprint**: ~850KB JAR
+- **Minimal Footprint**: ~1 MB JAR
 - **Zero Runtime Dependencies**: No transitive dependencies to manage, reducing classpath conflicts and container image complexity
 - **Fast Startup**: JDK 8 bytecode (class file format 52) with instant classloading, optimized for serverless cold starts
 - **Thread-Safe**: All concurrent collections designed for horizontal scaling in Kubernetes and containerized environments
@@ -153,14 +153,14 @@ if (!same) {
 **What**: Convert between many Java types with a single API - no more scattered conversion logic.
 
 **Why use it**:
-- ✅ ~1800 type conversions out of the box (use `.allAllSupportedConversions()` to list them out)
+- ✅ ~1800 type conversions out of the box (use `Converter.allSupportedConversions()` to list them out)
 - ✅ Extensible - add your own custom conversions
 - ✅ Handles complex types including temporal, arrays, and collections
 
 **Quick example**:
 ```java
 Date date = Converter.convert("2024-01-15", Date.class);
-Long number = Converter.convert("42.7", Long.class);  // Returns 43
+Long number = Converter.convert("42.7", Long.class);  // Returns 42
 ```
 
 📖 [Full documentation and conversion matrix →](userguide.md#converter)
@@ -283,8 +283,8 @@ From reflection helpers to graph traversal, concurrent collections to date utili
 
 | Feature | JDK Collections | Google Guava | Eclipse Collections | Apache Commons | **java-util**                 |
 |---------|----------------|--------------|---------------------|----------------|-------------------------------|
-| **Dependencies** | None | 3+ libraries | 2+ libraries | Multiple | None                          |
-| **Jar Size** | N/A | ~2.7MB | ~2.8MB | ~500KB each | ~850KB total                  |
+| **Dependencies** | None | 5 libraries | Its API jar | Varies | None                          |
+| **Jar Size** | N/A | ~3.1 MB | ~12.5 MB | ~750-900 KB each | ~1 MB total                   |
 | **JDK Compatibility** | 8+ | 11+ (latest) | 11+ | 8+ | 8+                            |
 | **Null-Safe Concurrent** | ❌ | ❌ | ❌ | ❌ | ✅ ConcurrentMapNullSafe       |
 | **Memory-Adaptive Collections** | ❌ | ❌ | ✅ | ❌ | ✅ CompactMap/Set              |
@@ -300,7 +300,7 @@ From reflection helpers to graph traversal, concurrent collections to date utili
 
 ### Key Differentiators
 
-**🎯 Zero Dependencies**: Unlike Guava (Checker Framework, Error Prone, J2ObjC) or Eclipse Collections (JUnit, SLF4J), java-util has zero runtime dependencies - no classpath conflicts ever.
+**🎯 Zero Dependencies**: Unlike Guava, which brings five small jars (annotations of JSpecify, Error Prone and J2ObjC among them), java-util has zero runtime dependencies - no classpath conflicts ever.
 
 **🔒 Null-Safe Concurrency**: java-util is the only library providing thread-safe collections that handle null keys and values safely (`ConcurrentHashMapNullSafe`, `ConcurrentSetNullSafe`).
 

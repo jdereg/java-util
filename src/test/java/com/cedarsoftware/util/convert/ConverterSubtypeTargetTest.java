@@ -364,11 +364,11 @@ class ConverterSubtypeTargetTest {
         for (Class<?> type : new Class<?>[]{java.security.Provider.class, EnumMap.class}) {
             assertThrows(IllegalArgumentException.class, () -> converter.convert(map, type), type.getName());
         }
-        // One it can make, whose entries do not fit (Attributes takes Attributes.Name keys only): as when a Map
-        // converts to it, those entries are skipped
-        Object attributes = converter.convert(1L, java.util.jar.Attributes.class);
-        assertSame(java.util.jar.Attributes.class, attributes.getClass());
-        assertTrue(((Map<?, ?>) attributes).isEmpty());
+        // One it can make, whose entries do not fit (Attributes takes Attributes.Name keys only): an error naming the
+        // key, as when a Map converts to it. (They were left out: an empty Attributes.)
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> converter.convert(1L, java.util.jar.Attributes.class));
+        assertTrue(e.getMessage().endsWith("which cannot hold the key String (_v)"), e.getMessage());
     }
 
     /**

@@ -3118,7 +3118,7 @@ public final class Converter {
      * The source as an error message shows it: its type, and its value cut to the first 100 characters, so that a
      * large collection does not put its whole content into every log that records the exception.
      */
-    static private String name(Object from) {
+    static String name(Object from) {
         if (from == null) {
             return "null";
         }

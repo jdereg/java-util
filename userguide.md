@@ -3648,8 +3648,8 @@ EnumSet<Day> days = (EnumSet<Day>)(Object)converter.convert(enumArray, Day.class
 - A sorted set, a sorted map or a priority queue made from another keeps its comparator.
 - An object converts to a `Map` of its fields, of the kind asked for (`TreeMap.class`, `ConcurrentHashMap.class`).
 - What the type cannot hold is an `IllegalArgumentException` that says so: a null in an `ArrayDeque`, a number and a text
-  in a `TreeSet`. Two exceptions, for maps: a null key or value is left out of a `ConcurrentHashMap`, a
-  `ConcurrentSkipListMap` and, for a key, a `TreeMap`, and so is a key that does not compare with the others.
+  in a `TreeSet`, or as the keys of a `TreeMap`. One exception, for maps: a null key or value is left out of a
+  `ConcurrentHashMap`, a `ConcurrentSkipListMap`, a `Hashtable` and, for a key, a `TreeMap`.
 
 **Generic Types:**
 

@@ -934,9 +934,8 @@ final class MapConversions {
 
         // ========== UNIVERSAL APPROACH FOR ALL OTHER TYPES ==========
         
+        Map<Object, Object> result = null;
         try {
-            Map<Object, Object> result;
-            
             // Optimization: Use constructor(int initialCapacity) if available
             if (source.comparator != null && SortedMap.class.isAssignableFrom(target.toType)
                     && ReflectionUtils.getConstructor(target.toType, Comparator.class) != null) {
@@ -955,15 +954,18 @@ final class MapConversions {
             return result;
             
         } catch (Exception e) {
+            if (result != null && e instanceof IllegalArgumentException) {
+                throw (IllegalArgumentException) e;     // it was made, and says what it cannot hold
+            }
             // Final fallback, when a LinkedHashMap is of the requested type (an interface such as SequencedMap, or
             // AbstractMap). Otherwise (an abstract class, a class it cannot construct) there is no Map to give: a
             // LinkedHashMap is not the type asked for, and the caller would fail on it.
             if (!target.toType.isAssignableFrom(LinkedHashMap.class)) {
                 throw new IllegalArgumentException("Cannot make a " + target.toType.getName() + " to convert to", e);
             }
-            LinkedHashMap<Object, Object> result = new LinkedHashMap<>();
-            copyEntries(sourceMap, result, false, false);
-            return result;
+            LinkedHashMap<Object, Object> copy = new LinkedHashMap<>();
+            copyEntries(sourceMap, copy, false, false);
+            return copy;
         }
     }
     
@@ -998,7 +1000,10 @@ final class MapConversions {
     }
     
     /**
-     * Utility method to copy entries with filtering options
+     * Copies the entries, leaving out a null the target cannot hold.
+     *
+     * @throws IllegalArgumentException for an entry the target refuses otherwise: a key that does not compare with the
+     *                                  others in a sorted map, or is not of the kind the map takes
      */
     private static void copyEntries(Map<?, ?> source, Map<Object, Object> target, boolean skipNullKeys, boolean skipNullValues) {
         for (Map.Entry<?, ?> entry : source.entrySet()) {
@@ -1018,9 +1023,11 @@ final class MapConversions {
             try {
                 target.put(key, value);
             } catch (ClassCastException | NullPointerException e) {
-                // Skip entries incompatible with target map (e.g., uncomparable keys in TreeMap,
-                // null keys/values in ConcurrentHashMap)
-                continue;
+                if (e instanceof NullPointerException && (key == null || value == null)) {
+                    continue;       // a null, which a Hashtable cannot hold, say
+                }
+                throw new IllegalArgumentException("Cannot convert " + Converter.getShortName(source.getClass()) + " to "
+                        + Converter.getShortName(target.getClass()) + ", which cannot hold the key " + Converter.name(key), e);
             }
         }
     }

@@ -1,11 +1,15 @@
 package com.cedarsoftware.util.convert;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentNavigableMap;
+import java.util.concurrent.ConcurrentSkipListMap;
 
 import com.cedarsoftware.util.geom.Color;
 
@@ -13,6 +17,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -166,17 +171,63 @@ class MapConversionsTest {
     // ---- Bug #4: copyEntries silently swallows exceptions ----
 
     @Test
-    void mapToMap_treeMap_incompatibleKeyThrowsOrSkips() {
-        // TreeMap with natural ordering: non-Comparable keys will throw ClassCastException
-        // The copyEntries catch should only catch ClassCastException/NPE, not all exceptions
+    void aKeyTheMapCannotHoldIsAnErrorNamingIt() {
+        // It was left out, with its value, and nothing said so
         Map<Object, Object> source = new LinkedHashMap<>();
         source.put("validKey", "value1");
-        source.put(42, "value2");  // Integer key — not comparable to String in TreeMap
+        source.put(42, "value2");           // does not compare with a String
+        for (Class<?> type : new Class<?>[]{TreeMap.class, SortedMap.class, NavigableMap.class,
+                ConcurrentSkipListMap.class,
+                Collections.unmodifiableSortedMap(new TreeMap<>()).getClass(),
+                Collections.synchronizedNavigableMap(new TreeMap<>()).getClass()}) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                    () -> converter.convert(source, type), type.getName());
+            assertTrue(e.getMessage().startsWith("Cannot convert LinkedHashMap to "), e.getMessage());
+            assertTrue(e.getMessage().endsWith(", which cannot hold the key Integer (42)"), e.getMessage());
+            assertInstanceOf(ClassCastException.class, e.getCause(), type.getName());
+        }
+        // This one is java-util's, which orders keys of different classes
+        assertEquals(source, new LinkedHashMap<>(converter.convert(source, ConcurrentNavigableMap.class)));
+        // One key alone, of a class that has no order, and a map that takes keys of one class only
+        Map<Object, Object> noOrder = Collections.singletonMap(new Object[0], 1);
+        assertThrows(IllegalArgumentException.class, () -> converter.convert(noOrder, TreeMap.class));
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> converter.convert(Collections.singletonMap("a", "1"), java.util.jar.Attributes.class));
+        assertEquals("Cannot convert SingletonMap to Attributes, which cannot hold the key String (a)", e.getMessage());
+    }
 
-        // Converting to TreeMap: String key works, Integer key should be skipped (ClassCastException)
-        Map<?, ?> result = MapConversions.mapToMapWithTarget(source, converter, TreeMap.class);
-        assertNotNull(result);
-        // At least the compatible entry should be present
-        assertEquals("value1", result.get("validKey"));
+    /** A null that a map cannot hold is left out, as it was; one that it can is kept. */
+    @Test
+    void aNullTheMapCannotHoldIsLeftOut() {
+        Map<Object, Object> source = new LinkedHashMap<>();
+        source.put("a", 1);
+        source.put(null, 2);
+        source.put("b", null);
+        Map<Object, Object> one = Collections.singletonMap("a", 1);
+        assertEquals(one, converter.convert(source, java.util.Hashtable.class));
+        assertEquals(one, converter.convert(source, ConcurrentHashMap.class));
+        assertEquals(one, converter.convert(source, ConcurrentSkipListMap.class));
+        Map<Object, Object> sorted = new HashMap<>(one);
+        sorted.put("b", null);
+        assertEquals(sorted, converter.convert(source, TreeMap.class));
+        assertEquals(source, converter.convert(source, HashMap.class));
+    }
+
+    /** The error of a map class of the caller's own that refuses a key is the caller's own. */
+    @Test
+    void aMapThatRefusesAKeyItself() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> converter.convert(Collections.singletonMap("", 1), NamesOnly.class));
+        assertEquals("a name is needed", e.getMessage());
+    }
+
+    public static class NamesOnly extends HashMap<Object, Object> {
+        @Override
+        public Object put(Object key, Object value) {
+            if ("".equals(key)) {
+                throw new IllegalArgumentException("a name is needed");
+            }
+            return super.put(key, value);
+        }
     }
 }

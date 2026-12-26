@@ -3613,6 +3613,16 @@ converter.convert(Double.POSITIVE_INFINITY, float.class);   // Infinity: infinit
 ```
 The same holds for `char` (0 to 65535), enums by ordinal, and dates and times built from a number.
 
+**Enums and numbers:** an enum constant converts to any number type by its ordinal, and back:
+```java
+converter.convert(DayOfWeek.WEDNESDAY, long.class);     // 2
+converter.convert(2, DayOfWeek.class);                  // WEDNESDAY
+converter.convert(EnumSet.of(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY), int[].class);   // [0, 2]
+```
+
+**java.awt values:** `Point`, `Color`, `Rectangle`, `Dimension` and `Insets` convert to and from text, a `Map` and an
+`int[]`, as do the classes of the same names in `com.cedarsoftware.util.geom`, for a Java runtime without `java.awt`.
+
 **Static versus Instance API:**
 The static API is the easiest to use. It uses the default `ConverterOptions` object. Simply call
 public static APIs on the `com.cedarsoftware.util.Converter` class.
@@ -3995,7 +4005,7 @@ boolean simpleType = converter.isSimpleTypeConversionSupported(String.class, Str
 Map<String, Set<String>> map = Converter.getSupportedConversions();
 
 // Fetch supported conversions (as Classes)
-Map<Class<?>, Set<Class<?>>> map = Converter.getSupportedConversions();
+Map<Class<?>, Set<Class<?>>> classes = Converter.allSupportedConversions();
 ```
 
 ### Implementation Notes

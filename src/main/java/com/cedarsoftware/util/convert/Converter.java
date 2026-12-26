@@ -2468,6 +2468,13 @@ public final class Converter {
             return (T) from; // Assignment compatible - use as-is
         }
 
+        // One of java.awt's five value classes, as its stand-in in com.cedarsoftware.util.geom converts
+        conversionMethod = AwtConversions.find(sourceType, toType, this);
+        if (conversionMethod != null) {
+            cacheConverter(sourceType, toType, conversionMethod);
+            return (T) conversionMethod.convert(from, this, toType);
+        }
+
         // Universal Object → Map conversion (only when no specific converter exists)
         if (isObjectToMap(sourceType, toType)) {
             if (from == null) {
@@ -2853,8 +2860,8 @@ public final class Converter {
     /**
      * Makes a Map of the requested type from the Map a conversion made (a scalar converts to {_v: value}): as a Map
      * converts to that type, so an interface gets its usual implementation (SortedMap a TreeMap, ConcurrentMap a
-     * ConcurrentHashMapNullSafe) and a Collections wrapper its factory; entries the type cannot hold are skipped, as
-     * they are then. Null -- refused -- for a class that cannot be made: abstract, or with neither a no-argument nor
+     * ConcurrentHashMapNullSafe) and a Collections wrapper its factory; a key the type cannot hold is refused, as it is
+     * then. Null -- refused -- for a class that cannot be made: abstract, or with neither a no-argument nor
      * an (int) constructor. A result that still is not of the requested type is an IllegalArgumentException.
      */
     private static BiFunction<Object, Converter, Object> mapMaker(Class<?> type) {
@@ -3375,6 +3382,12 @@ public final class Converter {
         // Finally, attempt inheritance-based conversion.
         method = getInheritedConverter(source, target);
         if (isValidConversion(method)) {
+            cacheConverter(source, target, method);
+            return true;
+        }
+
+        method = AwtConversions.find(source, target, this);
+        if (method != null) {
             cacheConverter(source, target, method);
             return true;
         }

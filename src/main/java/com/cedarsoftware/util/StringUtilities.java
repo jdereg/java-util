@@ -1102,7 +1102,7 @@ public final class StringUtilities {
      * <p>An ASCII char folds by clearing its case bit ({@code c & 0xDF}), so {@code 'a'} and {@code 'A'} hash alike
      * with no branch on which case the char is in. On keys of mixed case such a branch is mispredicted about half
      * the time, and on large maps that cost more than the rest of the hash. Clearing the bit also joins a few pairs
-     * of ASCII symbols ({@code '@'} and {@code '`'}, {@code '['} and {@code '{'}, ...): they share a hash, and
+     * of ASCII symbols ({@code '@'} and {@code '`'}, {@code '['} and <code>'&#123;'</code>, ...): they share a hash, and
      * {@code equalsIgnoreCase()} still tells them apart. Any other char folds as {@code equalsIgnoreCase()} folds
      * it; one that folds to an ASCII letter (KELVIN SIGN to {@code 'k'}, dotless {@code 'ı'} to {@code 'i'}) then
      * has its case bit cleared too, so it hashes as that letter does.</p>

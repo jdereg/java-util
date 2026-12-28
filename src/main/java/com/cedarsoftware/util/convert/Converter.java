@@ -514,8 +514,10 @@ public final class Converter {
                 return cache.held(type, new AtomicReference<>(EMPTY));
             }
 
+            @SuppressWarnings("unchecked")
             AtomicReference<Object[]> table(Class<?> type) {
-                return ClassCache.slot(get(type));
+                Object held = get(type);
+                return held instanceof AtomicReference ? (AtomicReference<Object[]>) held : cache.slot(type, held);
             }
         }
 
@@ -2662,7 +2664,7 @@ public final class Converter {
         }
         if (raw == EnumMap.class && TypeUtilities.getRawClass(key).isEnum()) {
             Map<Object, Object> constants = MapConversions.newEnumMap(TypeUtilities.getRawClass(key));
-            constants.putAll(entries);
+            MapConversions.copyEntries(entries, constants, true, false);
             return constants;
         }
         return raw == Map.class || raw == LinkedHashMap.class ? entries
@@ -2807,6 +2809,17 @@ public final class Converter {
 
         // Iterate over sorted pairs and check the converter databases.
         final boolean checkUserDb = hasUserConversions;   // skip guaranteed-empty USER_DB probes
+        if (checkUserDb && Enum.class.isAssignableFrom(sourceType)
+                && Number.class.isAssignableFrom(ClassUtilities.toPrimitiveWrapperClass(toType))) {
+            // An enum's number is its ordinal only where nothing better is known: a conversion added for an interface
+            // of the enum, HasCode to Long, is as close as Enum's own, which the order of the pairs puts first
+            for (InheritancePair pair : pairs) {
+                Convert<?> own = USER_DB.get(pair.source, pair.target);
+                if (own != null) {
+                    return pair.target == toType ? own : toSubtype(own, pair.target, toType);
+                }
+            }
+        }
         for (InheritancePair inheritancePair : pairs) {
             final Class<?> source = inheritancePair.source;
             final Class<?> target = inheritancePair.target;

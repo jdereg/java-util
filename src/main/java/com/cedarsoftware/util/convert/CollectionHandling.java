@@ -331,7 +331,7 @@ final class CollectionHandling {
         }
         // Base collection types (always modifiable)
         Collection<?> made = BASE_FACTORY_LIST[plan].apply(sizeOrDefault(source));
-        Comparator<Object> order = orderOf(source);
+        Comparator<Object> order = made instanceof Set ? orderOfSet(source) : orderOf(source);
         return order == null ? made : inOrder(made, order);
     }
 
@@ -341,6 +341,14 @@ final class CollectionHandling {
         return (Comparator<Object>) (source instanceof SortedSet ? ((SortedSet<?>) source).comparator()
                 : source instanceof PriorityQueue ? ((PriorityQueue<?>) source).comparator()
                 : source instanceof PriorityBlockingQueue ? ((PriorityBlockingQueue<?>) source).comparator() : null);
+    }
+
+    /**
+     * The comparator for a sorted set: another sorted set's only. A priority queue's says the same of different elements,
+     * two tasks of one priority, and a set takes those for one.
+     */
+    private static Comparator<Object> orderOfSet(Object source) {
+        return source instanceof SortedSet ? orderOf(source) : null;
     }
 
     /** The collection made, still empty: one that orders its elements does so as the source did, as a map does. */
@@ -396,7 +404,7 @@ final class CollectionHandling {
 
     // Helper methods to create optimal collection types while preserving characteristics
     private static NavigableSet<?> createOptimalNavigableSet(Object source, int size) {
-        Comparator<Object> order = orderOf(source);
+        Comparator<Object> order = orderOfSet(source);
         if (source instanceof ConcurrentNavigableSetNullSafe) {
             return new ConcurrentNavigableSetNullSafe<>(order);
         }

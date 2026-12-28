@@ -243,8 +243,10 @@ public class ClassValueMap<V> extends AbstractMap<Class<?>, V> implements Concur
             return cache.held(type, new AtomicReference<>(NO_VALUE));
         }
 
+        @SuppressWarnings("unchecked")
         AtomicReference<Object> slot(Class<?> key) {
-            return ClassCache.slot(get(key));
+            Object held = get(key);
+            return held instanceof AtomicReference ? (AtomicReference<Object>) held : cache.slot(key, held);
         }
 
         /** Called holding the key's slot lock, when the key goes from unmapped to mapped. */

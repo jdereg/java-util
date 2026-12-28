@@ -16,9 +16,11 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import com.cedarsoftware.util.ClassValueMap;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.loader.launch.LaunchedClassLoader;
 
@@ -218,6 +220,25 @@ class ClassCacheTest {
         }
     }
 
+    /**
+     * A map cleared, or a cache let go of, while a thread reads it: the collector could take the value between the two
+     * steps of the lookup, which then gave null. It takes luck to see: a second of it does not find it every time.
+     */
+    @Test
+    void aLookupHoldsWhatItReads() throws Exception {
+        try (URLClassLoader app = copy()) {
+            List<String> failed = new ArrayList<>();
+            for (Class<?> reader : new Class<?>[]{ClearedMap.class, DroppedMap.class, DroppedCache.class}) {
+                Supplier<Throwable> run = make(app, reader);
+                Throwable failure = run.get();
+                if (failure != null) {
+                    failed.add(reader.getSimpleName() + ": " + failure);
+                }
+            }
+            assertEquals(new ArrayList<>(), failed);
+        }
+    }
+
     /** In a copy that can be discarded, and on the class path. */
     private static List<Function<Class<?>, Object>> bothWays(ClassLoader library, Class<?> cache) throws Exception {
         return Arrays.asList(make(library, cache), make(ClassCacheTest.class.getClassLoader(), cache));
@@ -313,6 +334,82 @@ class ClassCacheTest {
                 cache.remove(type);
             }
             return cache.get(type);
+        }
+    }
+
+    /** Four threads look up classes for a second while the collector runs; gives the first failure, or null. */
+    public abstract static class Readers implements Supplier<Throwable> {
+        private static final Class<?>[] CLASSES = {String.class, Integer.class, List.class, Object.class};
+        private volatile Object garbage;
+
+        abstract void read(Class<?> type);
+
+        void meanwhile() {
+        }
+
+        @Override
+        public Throwable get() {
+            AtomicReference<Throwable> failure = new AtomicReference<>();
+            long end = System.nanoTime() + 1_000_000_000L;
+            List<Thread> threads = new ArrayList<>();
+            for (int t = 0; t < 4; t++) {
+                threads.add(new Thread(() -> {
+                    try {
+                        while (System.nanoTime() < end && failure.get() == null) {
+                            for (int i = 0; i < 1000; i++) {
+                                read(CLASSES[i & 3]);
+                            }
+                        }
+                    } catch (Throwable e) {
+                        failure.compareAndSet(null, e);
+                    }
+                }));
+            }
+            threads.forEach(Thread::start);
+            while (System.nanoTime() < end && failure.get() == null) {
+                meanwhile();
+                garbage = new byte[256 * 1024];
+            }
+            for (Thread thread : threads) {
+                try {
+                    thread.join();
+                } catch (InterruptedException e) {
+                    return e;
+                }
+            }
+            return failure.get();
+        }
+    }
+
+    public static final class ClearedMap extends Readers {
+        private final ClassValueMap<String> map = new ClassValueMap<>();
+
+        @Override
+        void read(Class<?> type) {
+            map.getByClass(type);
+        }
+
+        @Override
+        void meanwhile() {
+            map.clear();
+            map.put(String.class, "text");
+        }
+    }
+
+    public static final class DroppedMap extends Readers {
+        @Override
+        void read(Class<?> type) {
+            new ClassValueMap<String>().getByClass(type);
+        }
+    }
+
+    /** As json-io's WriteOptions has them: let go of with the options. */
+    public static final class DroppedCache extends Readers {
+        @Override
+        void read(Class<?> type) {
+            if (ClassCache.of(Named::new).get(type) == null) {
+                throw new IllegalStateException("no value for " + type);
+            }
         }
     }
 

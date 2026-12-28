@@ -68,10 +68,20 @@ public final class ClassCache {
         return new WeakReference<>(first == null ? value : first);
     }
 
-    /** The AtomicReference a class holds, or holds a WeakReference to. */
+    /** The AtomicReference a class holds, or holds a WeakReference to: {@code held} is what the ClassValue gave for it. */
     @SuppressWarnings("unchecked")
-    public static <T> AtomicReference<T> slot(Object held) {
-        return (AtomicReference<T>) (held instanceof AtomicReference ? held : ((WeakReference<?>) held).get());
+    public <T> AtomicReference<T> slot(Class<?> type, Object held) {
+        return (AtomicReference<T>) (held instanceof AtomicReference ? held : value(type, (WeakReference<?>) held));
+    }
+
+    /**
+     * The value kept here that the reference leads to. Asking {@code kept} for it where the reference is empty is what
+     * keeps it from being empty: another thread may have let go of this cache (a map cleared), and the collector takes a
+     * cache, and its values, that no line of code still to run uses, though a method of it is running.
+     */
+    private Object value(Class<?> type, WeakReference<?> held) {
+        Object value = held.get();
+        return value != null ? value : kept.get(type);
     }
 
     /**
@@ -147,7 +157,8 @@ public final class ClassCache {
         @SuppressWarnings("unchecked")
         public V get(Class<?> type) {
             Object held = super.get(type);
-            return held != null && held.getClass() == WeakReference.class ? ((WeakReference<V>) held).get() : (V) held;
+            return (V) (held != null && held.getClass() == WeakReference.class
+                    ? cache.value(type, (WeakReference<?>) held) : held);
         }
     }
 }

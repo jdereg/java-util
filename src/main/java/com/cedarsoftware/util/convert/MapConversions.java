@@ -157,11 +157,7 @@ final class MapConversions {
      */
     @SuppressWarnings("unchecked")
     static <T> T dispatch(Object from, Converter converter, Class<T> clazz, String[] keys) {
-        Object value = getValue((Map<String, Object>) from, keys);
-        if (value != NO_MATCH) {
-            return converter.convert(value, clazz);
-        }
-        return fromMap(clazz, keys);
+        return converter.convert(valueIn((Map<?, ?>) from, clazz, keys), clazz);
     }
 
     @SuppressWarnings("unchecked")
@@ -858,7 +854,7 @@ final class MapConversions {
         
         if (target.isSortedWrapper) {   // the navigable wrapper is a sorted one too
             NavigableMap<Object, Object> sorted = new TreeMap<>(source.comparator);
-            copyEntries(sourceMap, sorted, true, false);     // Skip null keys
+            copyEntries(sourceMap, sorted, false, false);    // a null key too, where the comparator takes one
             return target.isUnmodifiableMap ? Collections.unmodifiableNavigableMap(sorted)
                     : target.isSynchronizedMap ? Collections.synchronizedNavigableMap(sorted)
                     : Collections.checkedNavigableMap(sorted, Object.class, Object.class);
@@ -891,8 +887,12 @@ final class MapConversions {
             return result;
         }
         
-        if (target.isConcurrentNavigableMapInterface) {
-            ConcurrentNavigableMap<Object, Object> result = new ConcurrentNavigableMapNullSafe<>(source.comparator);
+        if (target.isConcurrentNavigableMapInterface || target.toType == ConcurrentNavigableMapNullSafe.class) {
+            // The natural order reversed is a descending view, which compares keys of different classes, as the map does;
+            // Collections.reverseOrder() does not
+            ConcurrentNavigableMap<Object, Object> result = Collections.reverseOrder().equals(source.comparator)
+                    ? new ConcurrentNavigableMapNullSafe<>().descendingMap()
+                    : new ConcurrentNavigableMapNullSafe<>(source.comparator);
             copyEntries(sourceMap, result, false, false);
             return result;
         }
@@ -900,7 +900,7 @@ final class MapConversions {
         if (target.isSortedMapInterface) { // SortedMap, NavigableMap: a TreeMap, in the source's order if it has one
             Map<Object, Object> result = source.isSortedMap && source.comparator != null
                     ? new TreeMap<>(source.comparator) : new TreeMap<>();
-            copyEntries(sourceMap, result, true, false); // Skip null keys
+            copyEntries(sourceMap, result, false, false);    // a null key too, where the comparator takes one
             return result;
         }
 
@@ -913,7 +913,7 @@ final class MapConversions {
         // Types requiring constructor arguments (comparator preservation)
         if (target.isTreeMap && source.isSortedMap && source.comparator != null) {
             Map<Object, Object> result = new TreeMap<>(source.comparator);
-            copyEntries(sourceMap, result, true, false); // Skip null keys
+            copyEntries(sourceMap, result, false, false);
             return result;
         }
         
@@ -923,6 +923,10 @@ final class MapConversions {
             return result;
         }
         
+        if (target.toType == EnumMap.class && sourceMap instanceof EnumMap) {
+            return copyOf((EnumMap<?, ?>) sourceMap);       // an empty one knows its enum too
+        }
+
         if (target.toType == EnumMap.class && source.size > 0) {
             Class<?> enumClass = enumOfKeys(sourceMap);
             if (enumClass != null) {
@@ -974,11 +978,20 @@ final class MapConversions {
         if (toType.isAssignableFrom(LinkedHashMap.class)) {
             return true;
         }
+        return isMadeOf(Collections.emptyMap(), converter, toType)          // some are made for entries only: an LRUCache
+                || isMadeOf(Collections.singletonMap("key", "value"), converter, toType);
+    }
+
+    private static boolean isMadeOf(Map<?, ?> entries, Converter converter, Class<?> toType) {
         try {
-            return toType.isInstance(mapToMapWithTarget(Collections.emptyMap(), converter, toType));
+            return toType.isInstance(mapToMapWithTarget(entries, converter, toType));
         } catch (IllegalArgumentException e) {
             return false;
         }
+    }
+
+    private static <K extends Enum<K>, V> EnumMap<K, V> copyOf(EnumMap<K, V> map) {
+        return new EnumMap<>(map);
     }
 
     /** The enum all the keys are constants of; null where one is not, or there are two. */
@@ -1017,7 +1030,7 @@ final class MapConversions {
      * @throws IllegalArgumentException for an entry the target refuses otherwise: a key that does not compare with the
      *                                  others in a sorted map, or is not of the kind the map takes
      */
-    private static void copyEntries(Map<?, ?> source, Map<Object, Object> target, boolean skipNullKeys, boolean skipNullValues) {
+    static void copyEntries(Map<?, ?> source, Map<Object, Object> target, boolean skipNullKeys, boolean skipNullValues) {
         for (Map.Entry<?, ?> entry : source.entrySet()) {
             Object key = entry.getKey();
             Object value = entry.getValue();
@@ -1140,10 +1153,37 @@ final class MapConversions {
     @SuppressWarnings("unchecked")
     static Object valueIn(Map<?, ?> map, Class<?> type, String[] keys) {
         Object value = getValue((Map<String, Object>) map, keys);
-        return value == NO_MATCH ? fromMap(type, keys) : value;
+        return value == NO_MATCH || value instanceof Map && isLoop(value, keys) ? fromMap(type, keys) : value;
+    }
+
+    /** Whether the values lead from map to map without end, as {@code map.put("value", map)} does. */
+    @SuppressWarnings("unchecked")
+    private static boolean isLoop(Object map, String[] keys) {
+        Object slow = map;
+        Object fast = map;      // two steps for each of the slow one's: in a loop, it comes around and meets it
+        while (true) {
+            for (int i = 0; i < 2; i++) {
+                if (!(fast instanceof Map)) {
+                    return false;
+                }
+                fast = getValue((Map<String, Object>) fast, keys);
+            }
+            slow = getValue((Map<String, Object>) slow, keys);
+            if (slow == fast) {
+                return true;
+            }
+        }
     }
 
     private static Object getValue(Map<String, Object> map, String[] keys) {
+        try {
+            return find(map, keys);
+        } catch (ClassCastException e) {
+            return NO_MATCH;        // a sorted map whose keys do not compare with text
+        }
+    }
+
+    private static Object find(Map<String, Object> map, String[] keys) {
         String hadKey = null;
         Object value;
 

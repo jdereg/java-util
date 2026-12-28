@@ -163,7 +163,9 @@ public final class CollectionConversions {
     /**
      * The rest of {@link #fill}, from the first element that is itself an array or a collection. Each is given its own
      * elements before it is added: a set hashes, or compares, what it is given, and took two lists for one while both
-     * were empty. No recursion, so they may be nested as deep as they like, and one that holds itself is kept.
+     * were empty. No recursion here, but a set's hashCode() recurses: a set of collections nested thousands deep, or of
+     * one that holds itself, overflows the stack, and one whose collections share others takes as long to fill as they
+     * take to hash. The source itself may hold itself.
      */
     @SuppressWarnings("unchecked")
     private static void fillNested(Object source, Filling filling, Object element, Class<?> targetType, Class<?> made) {

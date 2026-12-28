@@ -3659,11 +3659,16 @@ EnumSet<Day> days = converter.convert(enumArray, new GenericType<EnumSet<Day>>()
   4.120.0 it gave an `EnumSet`, which needed a double cast.
 - A collection among a collection's elements, and an array among an array's, becomes one of the target type too:
   `[["a"],["b"]]` to a `Set` is a set of two sets.
-- A sorted set, a sorted map or a priority queue made from another keeps its comparator.
+- A sorted set, a sorted map or a priority queue made from another keeps its comparator, and so does a queue made from a
+  sorted set. A sorted set made from a queue sorts by the natural order: a queue's comparator may say the same of
+  different elements, two tasks of one priority, and a set would keep one of them.
 - An object converts to a `Map` of its fields, of the kind asked for (`TreeMap.class`, `ConcurrentHashMap.class`).
+  One whose fields Java does not let be read is an `IllegalArgumentException`: a `Thread`, a `Scanner` or a `Random` on
+  JDK 9 and later, or an object of a module that does not open its package to `com.cedarsoftware.util`. Inside another
+  object, such a one stays what it is.
 - What the type cannot hold is an `IllegalArgumentException` that says so: a null in an `ArrayDeque`, a number and a text
   in a `TreeSet`, or as the keys of a `TreeMap`. One exception, for maps: a null key or value is left out of a
-  `ConcurrentHashMap`, a `ConcurrentSkipListMap`, a `Hashtable` and, for a key, a `TreeMap`.
+  `ConcurrentHashMap`, a `ConcurrentSkipListMap`, a `Hashtable` and, for a key, a `TreeMap` whose comparator does not take one.
 
 **Generic Types:**
 

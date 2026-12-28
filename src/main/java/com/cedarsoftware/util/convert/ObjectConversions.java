@@ -90,14 +90,14 @@ final class ObjectConversions {
     }
     
     /**
-     * An object's fields as a Map, walked depth first without recursion, so a deep graph cannot overflow the stack.
-     * A value (a primitive or wrapper, String, enum, a type the Converter treats as simple, a JDK class that is not a
-     * container) stays a value; an object, Collection, Map or array becomes a Map or List. An object reached again --
-     * a second time, or from inside itself (a loop) -- is the same Map or List in each place, so the result is a graph
-     * like the object's, nothing dropped. Print one that loops with {@code MapUtilities.mapToString()} and compare it
-     * with {@code DeepEquals}: a JDK map's own toString(), hashCode() and equals() follow the loop without end. A
-     * field the class hides (one its superclass declares under the same name) is left out, as Java hides it; a null
-     * field too.
+     * An object's fields as a Map, walked depth first without recursion, so a deep graph cannot overflow the stack. A
+     * value (a primitive or wrapper, String, enum, a type the Converter treats as simple, a JDK class that is not a
+     * container, one whose fields Java does not let be read) stays a value; an object, Collection, Map or array becomes
+     * a Map or List. An object reached again -- a second time, or from inside itself (a loop) -- is the same Map or
+     * List in each place, so the result is a graph like the object's, nothing dropped. Print one that loops with {@code
+     * MapUtilities.mapToString()} and compare it with {@code DeepEquals}: a JDK map's own toString(), hashCode() and
+     * equals() follow the loop without end. A field the class hides (one its superclass declares under the same name)
+     * is left out, as Java hides it; a null field too.
      */
     private static Map<String, Object> traverseObjectFields(Object rootObj, Converter converter) {
         if (rootObj == null) {
@@ -108,6 +108,11 @@ final class ObjectConversions {
         Deque<Frame> path = new ArrayDeque<>(8);
         Map<String, Object> rootMap = new LinkedHashMap<>();
         Map<String, Object> held = heldBy(rootObj);
+        if (held == null && isClosed(rootObj.getClass())) {
+            throw new IllegalArgumentException("Unsupported conversion, source type [" + Converter.name(rootObj)
+                    + "] target type 'Map': Java does not let the fields of " + rootObj.getClass().getName()
+                    + " be read");
+        }
         Frame root = held == null ? new Frame(rootObj, rootMap) : new Frame(rootObj, held, rootMap);
         converted.put(rootObj, root);
         path.push(root);
@@ -144,13 +149,35 @@ final class ObjectConversions {
         return rootMap;
     }
 
+    /** The JDK classes {@link #heldBy} knows. */
+    private static final Class<?>[] HOLDERS = {
+            Optional.class, OptionalInt.class, OptionalLong.class, OptionalDouble.class, AtomicReference.class,
+            AtomicIntegerArray.class, AtomicLongArray.class, AtomicReferenceArray.class,
+            AtomicStampedReference.class, AtomicMarkableReference.class, Map.Entry.class};
+
+    /** Whether an object of the class has a Map: not where Java lets none of its fields be read. */
+    static boolean hasMap(Class<?> c) {
+        if (isClosed(c)) {
+            for (Class<?> holder : HOLDERS) {
+                if (holder.isAssignableFrom(c)) {
+                    return true;
+                }
+            }
+        }
+        return isPrimitiveOrWrapper(c) || ReflectionUtils.isRecord(c) || !isClosed(c);
+    }
+
+    private static boolean isClosed(Class<?> c) {
+        return MAPPED_FIELDS.get(c) == CLOSED;
+    }
+
     /**
      * What a JDK class that holds something for others holds, by the names its Map gives: its fields cannot be read on
-     * JDK 9 and later, which made an empty Map of it. Null for any other class. Nothing held, or null, has no entry, as
-     * a null field has none.
+     * JDK 9 and later, which made an empty Map of it. So for a subclass that adds none of its own. Null for any other
+     * class. Nothing held, or null, has no entry, as a null field has none.
      */
     private static Map<String, Object> heldBy(Object holder) {
-        if (holder.getClass().getClassLoader() != null) {
+        if (holder.getClass().getClassLoader() != null && !isClosed(holder.getClass())) {
             return null;
         }
         Map<String, Object> held = new LinkedHashMap<>(4);
@@ -214,7 +241,8 @@ final class ObjectConversions {
             return false;
         }
         // BigDecimal, Date, LocalDate, UUID...: walking their fields gave {} on JDK 17+ and internals on JDK 8
-        return converter.isSimpleTypeConversionSupported(c, c) || c.getClassLoader() == null;
+        return converter.isSimpleTypeConversionSupported(c, c) || c.getClassLoader() == null
+                || !ReflectionUtils.isRecord(c) && isClosed(c);
     }
 
     private static Object valueOf(Object value) {
@@ -222,21 +250,35 @@ final class ObjectConversions {
                 ? value : convertToJsonCompatible(value);
     }
 
+    /** The fields of a class none of whose fields Java lets be read. */
+    private static final Field[] CLOSED = new Field[0];
+
     /**
      * A class's fields as its Map holds them, worked out once per class: not static, transient or synthetic, and
-     * of two with one name (a subclass hiding its superclass's), the subclass's, as Java resolves the name.
+     * of two with one name (a subclass hiding its superclass's), the subclass's, as Java resolves the name. CLOSED
+     * where there are some and none can be read: a JDK class on JDK 9 and later, a class whose module is not open to
+     * this one, or a subclass that adds none of its own. Java hides the fields of some JDK classes altogether (a
+     * Method, a ClassLoader), so a JDK class without any is closed too, except Object, which has none.
      */
     private static final ClassValue<Field[]> MAPPED_FIELDS = new ClassValue<Field[]>() {
         @Override
         protected Field[] computeValue(Class<?> c) {
             List<Field> mapped = new ArrayList<>();
+            boolean readable = false;
             Set<String> names = new HashSet<>();
             for (Field field : ReflectionUtils.getAllDeclaredFields(c)) {      // the class's own first
                 if (!shouldSkipField(field) && names.add(field.getName())) {
                     mapped.add(field);
+                    readable |= isReadable(field);
                 }
             }
-            return mapped.toArray(new Field[0]);
+            boolean closed = !readable && (!mapped.isEmpty() || c.getClassLoader() == null && c != Object.class);
+            return closed ? CLOSED : mapped.toArray(new Field[0]);
+        }
+
+        @SuppressWarnings("deprecation")    // isAccessible(): canAccess(Object) needs JDK 9
+        private boolean isReadable(Field field) {
+            return field.isAccessible();    // ReflectionUtils made each accessible that Java lets it
         }
     };
 

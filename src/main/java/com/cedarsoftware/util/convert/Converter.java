@@ -3394,8 +3394,10 @@ public final class Converter {
             return true;
         }
 
-        // Last, as convert() does: an object to a Map of its fields.
-        if (isObjectToMap(source, target) && MapConversions.canMake(target, this)) {
+        // Last, as convert() does: an object to a Map of its fields. Another kind of Map is made of its Map, which it
+        // may have by a conversion of its own (a UUID).
+        if (isObjectToMap(source, target) && MapConversions.canMake(target, this)
+                && (target == Map.class ? ObjectConversions.hasMap(source) : isConversionSupportedFor(source, Map.class))) {
             cacheConverter(source, target, objectToMap(target));
             return true;
         }

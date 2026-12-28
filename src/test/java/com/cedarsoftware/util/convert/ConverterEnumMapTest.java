@@ -1,10 +1,12 @@
 package com.cedarsoftware.util.convert;
 
+import java.lang.reflect.Type;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
+import com.cedarsoftware.util.TypeHolder;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -32,15 +34,16 @@ class ConverterEnumMapTest {
         assertEquals(TimeUnit.DAYS, converter.convert(named, TimeUnit.class));
     }
 
-    /** Any other Map still gives the EnumSet its keys name. */
+    /** The constants a Map's keys name are an EnumSet: asked for by its type, as an enum class is one constant. */
     @Test
-    void otherMapsStillGiveAnEnumSet() {
+    void theKeysOfAMapAreAnEnumSet() {
+        Type units = new TypeHolder<EnumSet<TimeUnit>>() {}.getType();
         Map<String, Object> keys = new LinkedHashMap<>();
         keys.put("SECONDS", 1);
         keys.put("DAYS", 2);
-        assertEquals(EnumSet.of(TimeUnit.SECONDS, TimeUnit.DAYS), converter.convert(keys, TimeUnit.class));
+        assertEquals(EnumSet.of(TimeUnit.SECONDS, TimeUnit.DAYS), converter.convert(keys, units));
         Map<String, Object> one = new LinkedHashMap<>();
         one.put("HOURS", "name");
-        assertEquals(EnumSet.of(TimeUnit.HOURS), converter.convert(one, TimeUnit.class));
+        assertEquals(EnumSet.of(TimeUnit.HOURS), converter.convert(one, units));
     }
 }

@@ -14,6 +14,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import com.cedarsoftware.util.TypeHolder;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -270,7 +272,7 @@ class EnumConversionsTest {
         assertThat(conversions.get("Number")).contains("Enum");
     }
 
-    // ---- Bug: processElement() bypasses maxEnumNameLength for String elements in collections ----
+    // ---- maxEnumNameLength holds for the elements of a collection too ----
 
     @Test
     void toEnumSet_stringElement_shouldEnforceMaxEnumNameLength() {
@@ -288,8 +290,7 @@ class EnumConversionsTest {
         Converter conv = new Converter(options);
 
         // "MONDAY" is 6 chars, exceeding the max of 5
-        // stringToEnum() would reject this, but processElement() bypasses the guard
-        assertThatThrownBy(() -> conv.convert(Arrays.asList("MONDAY"), Day.class))
+        assertThatThrownBy(() -> conv.convert(Arrays.asList("MONDAY"), new TypeHolder<EnumSet<Day>>() {}.getType()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("too long");
     }
@@ -309,8 +310,7 @@ class EnumConversionsTest {
         Converter conv = new Converter(options);
 
         // "MONDAY" is 6 chars, within the limit of 10
-        @SuppressWarnings("unchecked")
-        EnumSet<Day> result = (EnumSet<Day>) (Object) conv.convert(Arrays.asList("MONDAY"), Day.class);
+        EnumSet<Day> result = conv.convert(Arrays.asList("MONDAY"), new TypeHolder<EnumSet<Day>>() {}.getType());
         assertThat(result).contains(Day.MONDAY);
     }
 

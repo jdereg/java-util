@@ -184,17 +184,13 @@ import com.cedarsoftware.util.internal.ClassCache;
  *     Day day = Day.MONDAY;
  *     String dayStr = converter.convert(day, String.class);
  *
- *     // Convert Object[], String[], Collection, and primitive Arrays to EnumSet
- *     Object[] array = {Day.MONDAY, Day.WEDNESDAY, "FRIDAY", 4};
- *     EnumSet<Day> daySet = (EnumSet<Day>)(Object)converter.convert(array, Day.class);
+ *     // Convert to an Enum: by name, or by ordinal
+ *     Day friday = converter.convert("FRIDAY", Day.class);
+ *     Day monday = converter.convert(0, Day.class);
  *
- *     Enum, String, and Number value in the source collection/array is properly converted
- *     to the correct Enum type and added to the returned EnumSet. Null values inside the
- *     source (Object[], Collection) are skipped.
- *
- *     When converting arrays or collections to EnumSet, you must use a double cast due to Java's
- *     type system and generic type erasure. The cast is safe as the converter guarantees return of
- *     an EnumSet when converting arrays/collections to enum types.
+ *     // Convert an array or a Collection to an EnumSet: TypeHolder says of which Enum
+ *     Object[] array = {Day.MONDAY, Day.WEDNESDAY, "FRIDAY", 5};
+ *     EnumSet<Day> daySet = converter.convert(array, new TypeHolder<EnumSet<Day>>() {}.getType());
  *
  *     // Add a custom conversion from String to CustomType
  *     converter.addConversion((from, conv) -> new CustomType(from), String.class, CustomType.class);
@@ -1503,7 +1499,11 @@ public final class Converter {
         CONVERSION_DB.put(Enum.class, BigInteger.class, EnumConversions::toBigInteger);
         CONVERSION_DB.put(Enum.class, BigDecimal.class, EnumConversions::toBigDecimal);
         CONVERSION_DB.put(Enum.class, Number.class, EnumConversions::enumToOrdinal);
+        CONVERSION_DB.put(Void.class, Enum.class, VoidConversions::toNull);
         CONVERSION_DB.put(String.class, Enum.class, (ConvertWithTarget<Enum<?>>) EnumConversions::stringToEnum);
+        CONVERSION_DB.put(Character.class, Enum.class, (ConvertWithTarget<Enum<?>>) EnumConversions::charToEnum);
+        CONVERSION_DB.put(Enum.class, Enum.class, (ConvertWithTarget<Enum<?>>) EnumConversions::enumToEnum);
+        CONVERSION_DB.put(Map.class, Enum.class, (ConvertWithTarget<Enum<?>>) EnumConversions::mapToEnum);
         CONVERSION_DB.put(int.class, Enum.class, (ConvertWithTarget<Enum<?>>) EnumConversions::intToEnum);
         CONVERSION_DB.put(Integer.class, Enum.class, (ConvertWithTarget<Enum<?>>) EnumConversions::intToEnum);
         CONVERSION_DB.put(Number.class, Enum.class, (ConvertWithTarget<Enum<?>>) EnumConversions::numberToEnum);
@@ -2323,17 +2323,9 @@ public final class Converter {
      *     UUID uuid = converter.convert(uuidMap, UUID.class);
      *     LOG.info("Converted UUID: " + uuid); // Output: Converted UUID: 00000000-075b-cd15-0000-0000003ade68
      *
-     *     // Example 6: Convert Object[], String[], Collection, and primitive Arrays to EnumSet
-     *     Object[] array = {Day.MONDAY, Day.WEDNESDAY, "FRIDAY", 4};
-     *     EnumSet<Day> daySet = (EnumSet<Day>)(Object)converter.convert(array, Day.class);
-     *
-     *     Enum, String, and Number value in the source collection/array is properly converted
-     *     to the correct Enum type and added to the returned EnumSet. Null values inside the
-     *     source (Object[], Collection) are skipped.
-     *
-     *     When converting arrays or collections to EnumSet, you must use a double cast due to Java's
-     *     type system and generic type erasure. The cast is safe as the converter guarantees return of
-     *     an EnumSet when converting arrays/collections to enum types.
+     *     // Example 6: Convert an array or a Collection to an EnumSet: TypeHolder says of which Enum
+     *     Object[] array = {Day.MONDAY, Day.WEDNESDAY, "FRIDAY", 5};
+     *     EnumSet<Day> daySet = converter.convert(array, new TypeHolder<EnumSet<Day>>() {}.getType());
      *
      *     // Example 7: Register and Use a Custom Converter
      *     // Custom converter to convert String to CustomType
@@ -2486,8 +2478,13 @@ public final class Converter {
             return result;
         }
 
-        throw new IllegalArgumentException("Unsupported conversion, source type [" + name(from) +
-                "] target type '" + getShortName(toType) + "'");
+        String refusal = "Unsupported conversion, source type [" + name(from) + "] target type '" + getShortName(toType)
+                + "'";
+        if (toType.isEnum() && (sourceType.isArray() || from instanceof Collection)) {
+            refusal += ", which is one constant. For a set of them, "
+                    + EnumConversions.enumSetExample(getShortName(toType));
+        }
+        throw new IllegalArgumentException(refusal);
     }
 
     /**
@@ -2513,7 +2510,8 @@ public final class Converter {
      * <ul>
      *     <li><b>A collection</b> ({@code List<E>}, {@code Set<E>}, {@code EnumSet<E>} and the other collection
      *     types): from a collection or an array, or what converts to the raw class, a collection of the raw class,
-     *     each element converted to E in the source's order. A sorted set orders its elements as converted.</li>
+     *     each element converted to E in the source's order. A sorted set orders its elements as converted. An EnumSet,
+     *     which cannot hold a null, leaves nulls out, and takes a map's keys too.</li>
      *     <li><b>A map</b> ({@code Map<K, V>} and its subtypes): from a map, or what converts to the raw class, a map
      *     of the raw class, each key converted to K and each value to V. A sorted map orders its keys as converted.
      *     </li>
@@ -2529,6 +2527,9 @@ public final class Converter {
      * <pre>{@code
      * Type type = Invoice.class.getField("dueDates").getGenericType();     // List<LocalDate>
      * List<LocalDate> dates = converter.convert(Arrays.asList("2026-01-15", "2026-02-01"), type);
+     *
+     * // Without a field that has the type, a TypeHolder says it
+     * EnumSet<Day> days = converter.convert(Arrays.asList("MONDAY", 4), new TypeHolder<EnumSet<Day>>() {}.getType());
      * }</pre>
      *
      * @param from   the value to convert; may be null
@@ -2597,15 +2598,19 @@ public final class Converter {
     private Object toCollection(Object from, Class<?> raw, Type element) {
         Class<?> elementClass = TypeUtilities.getRawClass(element);
         boolean enumSet = EnumSet.class.isAssignableFrom(raw);
-        if (enumSet && !elementClass.isEnum()) {
-            return convert(from, raw);          // no enum to make it of: the Converter says so
+        if (enumSet) {
+            if (!elementClass.isEnum()) {
+                return convert(from, raw);      // no enum to make it of: the Converter says so
+            }
+            Object constants = from instanceof Map ? ((Map<?, ?>) from).keySet() : from;
+            return EnumConversions.enumSetOf(convertElements(constants, raw, element), elementClass);
         }
         List<Object> elements = convertElements(from, raw, element);
         if (elements == null || raw == List.class || raw == ArrayList.class || raw == Collection.class
                 || raw == Iterable.class) {
             return elements;
         }
-        return enumSet ? convert(elements, elementClass) : CollectionConversions.collectionOf(elements, raw);
+        return CollectionConversions.collectionOf(elements, raw);
     }
 
     private Object toGenericArray(Object from, GenericArrayType toType) {
@@ -2715,21 +2720,12 @@ public final class Converter {
 
         // Check for EnumSet target first
         if (EnumSet.class.isAssignableFrom(toType)) {
-            throw new IllegalArgumentException("To convert to EnumSet, specify the Enum class to convert to as the 'toType.' Example: EnumSet<Day> daySet = (EnumSet<Day>)(Object)converter.convert(array, Day.class);");
+            throw new IllegalArgumentException("To convert to EnumSet, specify the Enum it holds: "
+                    + EnumConversions.enumSetExample("Day"));
         }
 
-        // Special handling for container → Enum conversions (creates EnumSet)
-        if (toType.isEnum()) {
-            if (sourceType.isArray() || Collection.class.isAssignableFrom(sourceType)) {
-                return executeAndCache(sourceType, toType, from,
-                        (fromObj, converter) -> EnumConversions.toEnumSet(fromObj, converter, toType));
-            } else if (Map.class.isAssignableFrom(sourceType)) {
-                return executeAndCache(sourceType, toType, from,
-                        (fromObj, converter) -> EnumConversions.mapToEnum((Map<?, ?>) fromObj, converter, toType));
-            }
-        }
         // EnumSet source conversions
-        else if (EnumSet.class.isAssignableFrom(sourceType)) {
+        if (EnumSet.class.isAssignableFrom(sourceType)) {
             if (Collection.class.isAssignableFrom(toType)) {
                 return executeAndCache(sourceType, toType, from,
                         (fromObj, converter) -> CollectionConversions.collectionToCollection(
@@ -3159,7 +3155,6 @@ public final class Converter {
      *   <li>Collection to Array</li>
      *   <li>Array to Array (when component types differ)</li>
      *   <li>Map to Map</li>
-     *   <li>Array, Collection, or Map to EnumSet (when target is an Enum type)</li>
      *   <li>EnumSet to Array or Collection</li>
      * </ul>
      * </p>
@@ -3167,8 +3162,8 @@ public final class Converter {
      * @param sourceType The source type to convert from
      * @param target     The target type to convert to
      * @return true if a container-based conversion is supported between the types, false otherwise -- including
-     *         for an {@code EnumSet} target, whose enum type cannot be known from the class alone (to convert, pass
-     *         the enum class as the target instead: {@code convert(array, Day.class)} gives an {@code EnumSet<Day>})
+     *         for an {@code EnumSet} target, whose enum type cannot be known from the class alone (convert to the type
+     *         {@code EnumSet<Day>} instead: see {@link #convert(Object, Type)}), and for an enum class, one constant
      */
     public static boolean isContainerConversionSupported(Class<?> sourceType, Class<?> target) {
         // Quick check: If the source is not an array, a Collection, Map, or an EnumSet, no conversion is supported here.
@@ -3178,15 +3173,9 @@ public final class Converter {
 
         // Target is EnumSet: the enum type cannot be determined from the class, so this is not a conversion that
         // can be made to it. A question, so an answer -- it threw, and so did isConversionSupportedFor() through it.
-        // (convert() still explains, with an example, that the Enum class is the type to ask for.)
-        if (EnumSet.class.isAssignableFrom(target)) {
+        // (convert() still explains, with an example, the type to ask for.) An enum class is one constant.
+        if (EnumSet.class.isAssignableFrom(target) || target.isEnum()) {
             return false;
-        }
-
-        // If the target type is an Enum, then we're essentially looking to create an EnumSet<EnumType>.
-        // For that, the source must be either an array, a collection, or a Map (via keySet) from which we can build the EnumSet.
-        if (target.isEnum()) {
-            return (sourceType.isArray() || Collection.class.isAssignableFrom(sourceType) || Map.class.isAssignableFrom(sourceType));
         }
 
         // If the source is an EnumSet, it can be converted to either an array or another collection.
@@ -3467,7 +3456,7 @@ public final class Converter {
     /**
      * Whether {@link #convert(Object, Type)} makes the target itself, converting the elements (or keys and values) of
      * a source of this class: a collection or an array to a collection or an array whose elements it converts, a map
-     * to a map whose keys or values it converts. (Then the raw classes need not convert: Map to Map, to an EnumSet.)
+     * to a map whose keys or values it converts, or by its keys to an EnumSet. (Then the raw classes need not convert.)
      */
     private static boolean holdsWhatItConverts(Class<?> source, Type target) {
         boolean elements = source.isArray() || Collection.class.isAssignableFrom(source);
@@ -3477,8 +3466,9 @@ public final class Converter {
         Class<?> raw = TypeUtilities.getRawClass(target);
         if (Collection.class.isAssignableFrom(raw) || raw == Iterable.class) {
             Type element = elementOf(target);
-            return elements && !asksNothing(element)
-                    && (!EnumSet.class.isAssignableFrom(raw) || TypeUtilities.getRawClass(element).isEnum());
+            return EnumSet.class.isAssignableFrom(raw)
+                    ? (elements || Map.class.isAssignableFrom(source)) && TypeUtilities.getRawClass(element).isEnum()
+                    : elements && !asksNothing(element);
         }
         return Map.class.isAssignableFrom(raw) && Map.class.isAssignableFrom(source)
                 && (!asksNothing(TypeUtilities.inferKeyType(target))
@@ -3600,8 +3590,8 @@ public final class Converter {
         // Array to Collection
         toFrom.computeIfAbsent(Object[].class, k -> new TreeSet<>(classComparator)).add(Collection.class);
 
-        // Array to Enum (creates EnumSet)
-        toFrom.computeIfAbsent(Object[].class, k -> new TreeSet<>(classComparator)).add(Enum.class);
+        // Array to EnumSet (as a Type, EnumSet<Day>)
+        toFrom.computeIfAbsent(Object[].class, k -> new TreeSet<>(classComparator)).add(EnumSet.class);
 
         // Collection to Array
         toFrom.computeIfAbsent(Collection.class, k -> new TreeSet<>(classComparator)).add(Object[].class);
@@ -3609,11 +3599,11 @@ public final class Converter {
         // Collection to Collection
         toFrom.computeIfAbsent(Collection.class, k -> new TreeSet<>(classComparator)).add(Collection.class);
 
-        // Collection to Enum (creates EnumSet)
-        toFrom.computeIfAbsent(Collection.class, k -> new TreeSet<>(classComparator)).add(Enum.class);
+        // Collection to EnumSet (as a Type, EnumSet<Day>)
+        toFrom.computeIfAbsent(Collection.class, k -> new TreeSet<>(classComparator)).add(EnumSet.class);
 
-        // Map to Enum (creates EnumSet from keySet)
-        toFrom.computeIfAbsent(Map.class, k -> new TreeSet<>(classComparator)).add(Enum.class);
+        // Map to EnumSet (as a Type, EnumSet<Day>), of its keys
+        toFrom.computeIfAbsent(Map.class, k -> new TreeSet<>(classComparator)).add(EnumSet.class);
 
         // EnumSet to Array
         toFrom.computeIfAbsent(EnumSet.class, k -> new TreeSet<>(classComparator)).add(Object[].class);
@@ -3632,8 +3622,8 @@ public final class Converter {
         // Array to Collection
         toFrom.computeIfAbsent("Object[]", k -> new TreeSet<>()).add("Collection");
 
-        // Array to Enum (creates EnumSet)
-        toFrom.computeIfAbsent("Object[]", k -> new TreeSet<>()).add("Enum");
+        // Array to EnumSet (as a Type, EnumSet<Day>)
+        toFrom.computeIfAbsent("Object[]", k -> new TreeSet<>()).add("EnumSet");
 
         // Collection to Array
         toFrom.computeIfAbsent("Collection", k -> new TreeSet<>()).add("Object[]");
@@ -3641,11 +3631,11 @@ public final class Converter {
         // Collection to Collection
         toFrom.computeIfAbsent("Collection", k -> new TreeSet<>()).add("Collection");
 
-        // Collection to Enum (creates EnumSet)
-        toFrom.computeIfAbsent("Collection", k -> new TreeSet<>()).add("Enum");
+        // Collection to EnumSet (as a Type, EnumSet<Day>)
+        toFrom.computeIfAbsent("Collection", k -> new TreeSet<>()).add("EnumSet");
 
-        // Map to Enum (creates EnumSet from keySet)
-        toFrom.computeIfAbsent("Map", k -> new TreeSet<>()).add("Enum");
+        // Map to EnumSet (as a Type, EnumSet<Day>), of its keys
+        toFrom.computeIfAbsent("Map", k -> new TreeSet<>()).add("EnumSet");
 
         // EnumSet to Array
         toFrom.computeIfAbsent("EnumSet", k -> new TreeSet<>()).add("Object[]");

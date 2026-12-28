@@ -3619,6 +3619,8 @@ converter.convert(DayOfWeek.WEDNESDAY, long.class);     // 2
 converter.convert(2, DayOfWeek.class);                  // WEDNESDAY
 converter.convert(EnumSet.of(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY), int[].class);   // [0, 2]
 ```
+Text, a `Character` (`'S'` to `Size.S`), another enum's constant and a `Map` (`{"name": "WEDNESDAY"}`) convert to the
+constant of that name, in the case it is written in. Null and blank text convert to null.
 
 **java.awt values:** `Point`, `Color`, `Rectangle`, `Dimension` and `Insets` convert to and from text, a `Map` and an
 `int[]`, as do the classes of the same names in `com.cedarsoftware.util.geom`, for a Java runtime without `java.awt`.
@@ -3649,10 +3651,12 @@ List<String> list = converter.convert(array, List.class);
 List<Integer> numbers = Arrays.asList(1, 2, 3);
 Integer[] numArray = converter.convert(numbers, Integer[].class);
 
-// EnumSet conversion
+// Array or collection to EnumSet: a TypeHolder says of which enum
 Object[] enumArray = {Day.MONDAY, "TUESDAY", 3};
-EnumSet<Day> days = (EnumSet<Day>)(Object)converter.convert(enumArray, Day.class);
+EnumSet<Day> days = converter.convert(enumArray, new TypeHolder<EnumSet<Day>>() {}.getType());
 ```
+- An enum class, `Day.class`, is one constant: `convert(list, Day.class)` is an `IllegalArgumentException`. Until
+  4.120.0 it gave an `EnumSet`, which needed a double cast.
 - A collection among a collection's elements, and an array among an array's, becomes one of the target type too:
   `[["a"],["b"]]` to a `Set` is a set of two sets.
 - A sorted set, a sorted map or a priority queue made from another keeps its comparator.
@@ -3696,6 +3700,13 @@ Optional<UUID> account = converter.convert("123e4567-e89b-12d3-a456-426614174000
 - **The raw class is used** when the type asks nothing of its contents (`List<?>`, `Map<Object, Object>`) or isn't a
   container (`Comparable<String>`). Null is also converted as it is for the raw class, except that `Optional<X>` gives
   `Optional.empty()`.
+
+Where no field has the type, `com.cedarsoftware.util.TypeHolder` says it. Mind the braces: it is a small subclass, whose
+type argument Java keeps.
+```java
+List<LocalDate> dates = converter.convert(texts, new TypeHolder<List<LocalDate>>() {}.getType());
+```
+An `EnumSet<E>` can't hold null, so nulls and blank text are left out of it. It is made of a map's keys, too.
 
 The static `com.cedarsoftware.util.Converter` has the same `convert(Object, Type)` and
 `isConversionSupportedFor(Type, Type)`.
@@ -7342,7 +7353,7 @@ public static void setTypeResolveCache(Map<Map.Entry<Type, Type>, Type> cache);
 #### **Type Extraction and Resolution**
 ```java
 // Extract raw class from a parameterized type
-// (obtain a parameterized Type via reflection or json-io's TypeHolder)
+// (obtain a parameterized Type via reflection or a TypeHolder)
 Type listType = MyClass.class.getDeclaredField("stringList").getGenericType();
 Class<?> raw = TypeUtilities.getRawClass(listType);
 // Expected: java.util.List

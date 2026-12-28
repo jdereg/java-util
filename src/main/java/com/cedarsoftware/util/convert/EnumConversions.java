@@ -7,8 +7,6 @@ import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-import com.cedarsoftware.util.ArrayUtilities;
-
 /**
  * @author John DeRegnaucourt (jdereg@gmail.com)
  *         <br>
@@ -146,96 +144,50 @@ final class EnumConversions {
         return target;
     }
 
+    /** A character to the constant of that name, {@code Size.S}; not by its number, as int is. A blank is null, as text. */
+    static Enum<?> charToEnum(Object from, Converter converter, Class<?> target) {
+        char c = (Character) from;
+        if (c < ' ') {
+            throw new IllegalArgumentException("No constant of " + target.getName() + " is named by character " + (int) c);
+        }
+        return stringToEnum(String.valueOf(c), converter, target);
+    }
+
     /**
-     * A Map to an enum: the one constant {@link #toMap} writes, {@code {"name": "SECONDS"}}, or else the EnumSet of the
-     * constants the Map's keys name.
+     * A constant of one enum to another's of the same name: a service's {@code Status.OPEN} to your own. By name and
+     * not by ordinal: two enums that list the same constants need not list them in the same order.
      */
-    static Object mapToEnum(Map<?, ?> map, Converter converter, Class<?> target) {
-        if (map.size() == 1) {
-            Map.Entry<?, ?> entry = map.entrySet().iterator().next();
-            if ("name".equals(entry.getKey()) && entry.getValue() instanceof String) {
-                return stringToEnum(entry.getValue(), converter, target);
-            }
-        }
-        return toEnumSet(map.keySet(), converter, target);
+    static Enum<?> enumToEnum(Object from, Converter converter, Class<?> target) {
+        return target.isInstance(from) ? (Enum<?>) from : stringToEnum(((Enum<?>) from).name(), converter, target);
     }
 
-    @SuppressWarnings("unchecked")
-    static <T extends Enum<T>> EnumSet<T> toEnumSet(Object from, Converter converter, Class<?> target) {
-        if (!target.isEnum()) {
-            throw new IllegalArgumentException("target type " + target.getName() + " must be an Enum, which instructs the EnumSet type to create.");
+    private static final String[] MAP_KEYS = {"name", MapConversions.VALUE, MapConversions.V};
+
+    /** A Map to the enum constant it holds: {@code {"name": "SECONDS"}}, as {@link #toMap} writes one, or its ordinal. */
+    static Enum<?> mapToEnum(Object from, Converter converter, Class<?> target) {
+        if (target == Enum.class) {
+            throw new IllegalArgumentException(
+                    "Cannot convert Map to abstract Enum.class - a concrete enum type is required");
         }
-
-        Class<T> enumClass = (Class<T>) target;
-        EnumSet<T> enumSet = EnumSet.noneOf(enumClass);
-
-        if (from instanceof Collection) {
-            processElements((Collection<?>) from, enumSet, enumClass, converter);
-        } else if (from.getClass().isArray()) {
-            processArrayElements(from, enumSet, enumClass, converter);
-        } else {
-            throw new IllegalArgumentException("Source must be a Collection or Array, found: " + from.getClass().getName());
-        }
-
-        return enumSet;
+        Object constant = MapConversions.valueIn((Map<?, ?>) from, target, MAP_KEYS);
+        return (Enum<?>) converter.convert(constant, target);
     }
 
-    private static <T extends Enum<T>> void processArrayElements(Object array, EnumSet<T> enumSet, Class<T> enumClass, Converter converter) {
-        int length = ArrayUtilities.getLength(array);
-        T[] enumConstants = null;  // Lazy initialization
-
-        for (int i = 0; i < length; i++) {
-            Object element = ArrayUtilities.getElement(array, i);
-            if (element != null) {
-                enumConstants = processElement(element, enumSet, enumClass, enumConstants, converter);
+    /** The constants as an EnumSet, which holds no null: null is left out, and so is blank text, which converts to it. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static EnumSet<?> enumSetOf(Collection<?> constants, Class<?> enumClass) {
+        EnumSet set = EnumSet.noneOf((Class<Enum>) enumClass);
+        for (Object constant : constants) {
+            if (constant != null) {
+                set.add(constant);
             }
         }
+        return set;
     }
 
-    private static <T extends Enum<T>> void processElements(Collection<?> collection, EnumSet<T> enumSet, Class<T> enumClass, Converter converter) {
-        T[] enumConstants = null;  // Lazy initialization
-
-        for (Object element : collection) {
-            if (element != null) {
-                enumConstants = processElement(element, enumSet, enumClass, enumConstants, converter);
-            }
-        }
-    }
-
-    private static <T extends Enum<T>> T[] processElement(Object element, EnumSet<T> enumSet, Class<T> enumClass, T[] enumConstants, Converter converter) {
-        // {"name": "SECONDS"} is a constant too
-        Object constant = element instanceof Map ? mapToEnum((Map<?, ?>) element, converter, enumClass) : element;
-        if (enumClass.isInstance(constant)) {
-            enumSet.add(enumClass.cast(constant));
-        } else if (element instanceof String) {
-            String enumName = ((String) element).trim();
-            int maxLength = converter.getOptions().getMaxEnumNameLength();
-            if (enumName.length() > maxLength) {
-                throw new IllegalArgumentException("Enum name too long (" + enumName.length() + " chars, max " + maxLength + ") for enum " + enumClass.getName());
-            }
-            if (!enumName.isEmpty()) {          // blank text is null, as it is where one constant is asked for
-                enumSet.add(Enum.valueOf(enumClass, enumName));
-            }
-        } else if (element instanceof Number) {
-            // Lazy load enum constants when first numeric value is encountered
-            if (enumConstants == null) {
-                enumConstants = enumClass.getEnumConstants();
-            }
-
-            // an ordinal that does not fit an int is refused, not wrapped into range (2^32 + 1 was 1)
-            int ordinal = (int) NumberConversions.fit(element, Integer.MIN_VALUE, Integer.MAX_VALUE, "int");
-
-            if (ordinal < 0 || ordinal >= enumConstants.length) {
-                throw new IllegalArgumentException(
-                        String.format("Invalid ordinal value %d for enum %s. Must be between 0 and %d",
-                                ordinal, enumClass.getName(), enumConstants.length - 1));
-            }
-            enumSet.add(enumConstants[ordinal]);
-        } else {
-            throw new IllegalArgumentException(element.getClass().getName() +
-                    " found in source collection/array is not convertible to " + enumClass.getName());
-        }
-
-        return enumConstants;
+    /** How to ask for a set of an enum's constants, for a message that says a class cannot. */
+    static String enumSetExample(String enumName) {
+        return "convert to the type EnumSet<" + enumName + ">: convert(from, new TypeHolder<EnumSet<" + enumName
+                + ">>() {}.getType())";
     }
 }

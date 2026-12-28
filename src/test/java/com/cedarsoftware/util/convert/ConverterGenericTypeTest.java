@@ -158,7 +158,7 @@ class ConverterGenericTypeTest {
         Type flags = Flags.class.getField("set").getGenericType();
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                 () -> converter.convert(Arrays.asList("MON"), flags));
-        assertTrue(e.getMessage().startsWith("To convert to EnumSet, specify the Enum class"), e.getMessage());
+        assertTrue(e.getMessage().startsWith("To convert to EnumSet, specify the Enum it holds"), e.getMessage());
         assertFalse(converter.isConversionSupportedFor(type("strings"), flags));
     }
 

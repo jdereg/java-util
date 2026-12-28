@@ -1,5 +1,6 @@
 package com.cedarsoftware.util.convert;
 
+import com.cedarsoftware.util.TypeHolder;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -162,31 +163,31 @@ class CollectionConversionTest {
     void testToEnumSet() {
         // Test array of enums to EnumSet
         Day[] dayArray = {Day.MONDAY, Day.WEDNESDAY};
-        EnumSet<Day> fromEnumArray = (EnumSet<Day>)(Object)converter.convert(dayArray, Day.class);
+        EnumSet<Day> fromEnumArray = converter.convert(dayArray, new TypeHolder<EnumSet<Day>>() {}.getType());
         assertTrue(fromEnumArray.contains(Day.MONDAY));
         assertTrue(fromEnumArray.contains(Day.WEDNESDAY));
 
         // Test array of strings to EnumSet
         String[] stringArray = {"MONDAY", "FRIDAY"};
-        EnumSet<Day> fromStringArray = (EnumSet<Day>)(Object)converter.convert(stringArray, Day.class);
+        EnumSet<Day> fromStringArray = converter.convert(stringArray, new TypeHolder<EnumSet<Day>>() {}.getType());
         assertTrue(fromStringArray.contains(Day.MONDAY));
         assertTrue(fromStringArray.contains(Day.FRIDAY));
 
         // Test array of numbers (ordinals) to EnumSet
         Integer[] ordinalArray = {0, 4}; // MONDAY and FRIDAY
-        EnumSet<Day> fromOrdinalArray = (EnumSet<Day>)(Object)converter.convert(ordinalArray, Day.class);
+        EnumSet<Day> fromOrdinalArray = converter.convert(ordinalArray, new TypeHolder<EnumSet<Day>>() {}.getType());
         assertTrue(fromOrdinalArray.contains(Day.MONDAY));
         assertTrue(fromOrdinalArray.contains(Day.FRIDAY));
 
         // Test collection to EnumSet
         List<String> stringList = Arrays.asList("TUESDAY", "THURSDAY");
-        EnumSet<Day> fromCollection = (EnumSet<Day>)(Object)converter.convert(stringList, Day.class);
+        EnumSet<Day> fromCollection = converter.convert(stringList, new TypeHolder<EnumSet<Day>>() {}.getType());
         assertTrue(fromCollection.contains(Day.TUESDAY));
         assertTrue(fromCollection.contains(Day.THURSDAY));
 
         // Test mixed array to EnumSet
         Object[] mixedArray = {Day.MONDAY, "WEDNESDAY", 4}; // Enum, String, and ordinal
-        EnumSet<Day> fromMixed = (EnumSet<Day>)(Object)converter.convert(mixedArray, Day.class);
+        EnumSet<Day> fromMixed = converter.convert(mixedArray, new TypeHolder<EnumSet<Day>>() {}.getType());
         assertTrue(fromMixed.contains(Day.MONDAY));
         assertTrue(fromMixed.contains(Day.WEDNESDAY));
         assertTrue(fromMixed.contains(Day.FRIDAY));
@@ -226,13 +227,13 @@ class CollectionConversionTest {
     void testInvalidEnumSetTarget() {
         Object[] array = {Day.MONDAY, Day.TUESDAY};
         Executable conversion = () -> converter.convert(array, EnumSet.class);
-        assertThrows(IllegalArgumentException.class, conversion, "To convert to EnumSet, specify the Enum class to convert to.  See convert() Javadoc for example.");
+        assertThrows(IllegalArgumentException.class, conversion, "A class cannot say which Enum an EnumSet holds");
     }
 
     @Test
     void testInvalidEnumOrdinal() {
         Integer[] invalidOrdinals = {0, 99}; // 99 is out of range
-        Executable conversion = () -> converter.convert(invalidOrdinals, Day.class);
+        Executable conversion = () -> converter.convert(invalidOrdinals, new TypeHolder<EnumSet<Day>>() {}.getType());
         assertThrows(IllegalArgumentException.class, conversion, "99 is out of range");
     }
 

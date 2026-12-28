@@ -1,5 +1,6 @@
 package com.cedarsoftware.util.convert;
 
+import com.cedarsoftware.util.TypeHolder;
 import java.math.BigInteger;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -350,7 +351,7 @@ class ConverterArrayCollectionTest {
         @Test
         void testEnumSetWithNullElements() {
             Object[] arrayWithNull = {Day.MONDAY, null, Day.FRIDAY};
-            EnumSet<Day> enumSet = (EnumSet<Day>)(Object)converter.convert(arrayWithNull, Day.class);
+            EnumSet<Day> enumSet = converter.convert(arrayWithNull, new TypeHolder<EnumSet<Day>>() {}.getType());
             assertEquals(2, enumSet.size()); // Nulls should be skipped
             assertTrue(enumSet.contains(Day.MONDAY));
             assertTrue(enumSet.contains(Day.FRIDAY));
@@ -380,7 +381,7 @@ class ConverterArrayCollectionTest {
         @DisplayName("Convert String[] to EnumSet<Day>")
         void testStringArrayToEnumSet() {
             String[] stringArray = {"MONDAY", "WEDNESDAY", "FRIDAY"};
-            EnumSet<Day> daySet = (EnumSet<Day>)(Object)converter.convert(stringArray, Day.class);
+            EnumSet<Day> daySet = converter.convert(stringArray, new TypeHolder<EnumSet<Day>>() {}.getType());
             assertNotNull(daySet, "Converted EnumSet should not be null");
             assertEquals(3, daySet.size(), "EnumSet size should match array length");
 
@@ -407,8 +408,7 @@ class ConverterArrayCollectionTest {
         @DisplayName("Convert int[] to EnumSet<Day>")
         void testIntArrayToEnumSet() {
             int[] intArray = {Day.MONDAY.ordinal(), Day.FRIDAY.ordinal()};
-            Object result = converter.convert(intArray, Day.class);
-            EnumSet<Day> daySet = (EnumSet<Day>)(Object)converter.convert(intArray, Day.class);
+            EnumSet<Day> daySet = converter.convert(intArray, new TypeHolder<EnumSet<Day>>() {}.getType());
             assertNotNull(daySet, "Converted EnumSet should not be null");
             assertEquals(2, daySet.size(), "EnumSet size should match array length");
 
@@ -440,7 +440,7 @@ class ConverterArrayCollectionTest {
         @DisplayName("Convert Object[] to EnumSet<Day>")
         void testObjectArrayToEnumSet() {
             Object[] objectArray = {Day.MONDAY, Day.SUNDAY};
-            EnumSet<Day> daySet = (EnumSet<Day>) (Object)converter.convert(objectArray, Day.class);
+            EnumSet<Day> daySet = converter.convert(objectArray, new TypeHolder<EnumSet<Day>>() {}.getType());
             assertNotNull(daySet, "Converted EnumSet should not be null");
             assertEquals(2, daySet.size(), "EnumSet size should match array length");
 
@@ -466,14 +466,14 @@ class ConverterArrayCollectionTest {
         void testClassArrayToEnumSetShouldThrow() {
             Class<?>[] classArray = {Day.class};
             Executable conversion = () -> converter.convert(classArray, EnumSet.class);
-            assertThrows(IllegalArgumentException.class, conversion, "To convert to EnumSet, specify the Enum class to convert to.  See convert() Javadoc for example.");
+            assertThrows(IllegalArgumentException.class, conversion, "A class cannot say which Enum an EnumSet holds");
         }
 
         @Test
         @DisplayName("Convert EnumSet<Day> to EnumSet<Day> (identity conversion)")
         void testEnumSetToEnumSetIdentityConversion() {
             EnumSet<Day> daySet = EnumSet.of(Day.WEDNESDAY, Day.THURSDAY);
-            EnumSet<Day> convertedSet = (EnumSet<Day>) (Object) converter.convert(daySet, Day.class);
+            EnumSet<Day> convertedSet = converter.convert(daySet, new TypeHolder<EnumSet<Day>>() {}.getType());
             assertNotNull(convertedSet, "Converted EnumSet should not be null");
             assertEquals(daySet, convertedSet, "Converted EnumSet should be equal to the source EnumSet");
         }
@@ -496,7 +496,7 @@ class ConverterArrayCollectionTest {
             assertNotNull(objectArray, "Converted Object[] should not be null");
             assertEquals(originalSet.size(), objectArray.length, "String array size should match EnumSet size");
 
-            EnumSet<Day> convertedSet = (EnumSet<Day>) (Object)converter.convert(objectArray, Day.class);
+            EnumSet<Day> convertedSet = converter.convert(objectArray, new TypeHolder<EnumSet<Day>>() {}.getType());
             assertNotNull(convertedSet, "Converted back EnumSet should not be null");
             assertEquals(originalSet, convertedSet, "Round-trip conversion should maintain EnumSet integrity");
         }
@@ -533,7 +533,7 @@ class ConverterArrayCollectionTest {
         @DisplayName("Convert Set<Day> to EnumSet<Day> and verify contents")
         void testSetToEnumSet() {
             Set<Day> daySet = new HashSet<>(Arrays.asList(Day.SUNDAY, Day.TUESDAY, Day.THURSDAY));
-            EnumSet<Day> enumSet = (EnumSet<Day>) (Object)converter.convert(daySet, Day.class);
+            EnumSet<Day> enumSet = converter.convert(daySet, new TypeHolder<EnumSet<Day>>() {}.getType());
             assertNotNull(enumSet, "Converted EnumSet should not be null");
             assertEquals(daySet.size(), enumSet.size(), "EnumSet size should match Set size");
             assertTrue(enumSet.containsAll(daySet), "EnumSet should contain all Enums from the source Set");
@@ -1231,36 +1231,36 @@ class ConverterArrayCollectionTest {
         }
 
         @Test
-        @DisplayName("allSupportedConversions includes array to Enum conversion")
-        void testAllSupportedConversionsIncludesArrayToEnum() {
+        @DisplayName("allSupportedConversions includes array to EnumSet conversion")
+        void testAllSupportedConversionsIncludesArrayToEnumSet() {
             Map<Class<?>, Set<Class<?>>> conversions = Converter.allSupportedConversions();
 
             assertTrue(conversions.containsKey(Object[].class),
                     "allSupportedConversions should contain Object[] as a source");
-            assertTrue(conversions.get(Object[].class).contains(Enum.class),
-                    "Object[] should be convertible to Enum (creates EnumSet)");
+            assertTrue(conversions.get(Object[].class).contains(EnumSet.class),
+                    "Object[] should be convertible to EnumSet");
         }
 
         @Test
-        @DisplayName("allSupportedConversions includes Collection to Enum conversion")
-        void testAllSupportedConversionsIncludesCollectionToEnum() {
+        @DisplayName("allSupportedConversions includes Collection to EnumSet conversion")
+        void testAllSupportedConversionsIncludesCollectionToEnumSet() {
             Map<Class<?>, Set<Class<?>>> conversions = Converter.allSupportedConversions();
 
             assertTrue(conversions.containsKey(Collection.class),
                     "allSupportedConversions should contain Collection as a source");
-            assertTrue(conversions.get(Collection.class).contains(Enum.class),
-                    "Collection should be convertible to Enum (creates EnumSet)");
+            assertTrue(conversions.get(Collection.class).contains(EnumSet.class),
+                    "Collection should be convertible to EnumSet");
         }
 
         @Test
-        @DisplayName("allSupportedConversions includes Map to Enum conversion")
+        @DisplayName("allSupportedConversions includes Map to Enum and EnumSet conversions")
         void testAllSupportedConversionsIncludesMapToEnum() {
             Map<Class<?>, Set<Class<?>>> conversions = Converter.allSupportedConversions();
 
             assertTrue(conversions.containsKey(Map.class),
                     "allSupportedConversions should contain Map as a source");
-            assertTrue(conversions.get(Map.class).contains(Enum.class),
-                    "Map should be convertible to Enum (creates EnumSet from keySet)");
+            assertTrue(conversions.get(Map.class).containsAll(Arrays.asList(Enum.class, EnumSet.class)),
+                    "Map should be convertible to Enum ({name: ...}) and to EnumSet (its keys)");
         }
 
         @Test
@@ -1330,36 +1330,36 @@ class ConverterArrayCollectionTest {
         }
 
         @Test
-        @DisplayName("getSupportedConversions includes array to Enum conversion")
-        void testGetSupportedConversionsIncludesArrayToEnum() {
+        @DisplayName("getSupportedConversions includes array to EnumSet conversion")
+        void testGetSupportedConversionsIncludesArrayToEnumSet() {
             Map<String, Set<String>> conversions = Converter.getSupportedConversions();
 
             assertTrue(conversions.containsKey("Object[]"),
                     "getSupportedConversions should contain 'Object[]' as a source");
-            assertTrue(conversions.get("Object[]").contains("Enum"),
-                    "'Object[]' should be convertible to 'Enum' (creates EnumSet)");
+            assertTrue(conversions.get("Object[]").contains("EnumSet"),
+                    "'Object[]' should be convertible to 'EnumSet'");
         }
 
         @Test
-        @DisplayName("getSupportedConversions includes Collection to Enum conversion")
-        void testGetSupportedConversionsIncludesCollectionToEnum() {
+        @DisplayName("getSupportedConversions includes Collection to EnumSet conversion")
+        void testGetSupportedConversionsIncludesCollectionToEnumSet() {
             Map<String, Set<String>> conversions = Converter.getSupportedConversions();
 
             assertTrue(conversions.containsKey("Collection"),
                     "getSupportedConversions should contain 'Collection' as a source");
-            assertTrue(conversions.get("Collection").contains("Enum"),
-                    "'Collection' should be convertible to 'Enum' (creates EnumSet)");
+            assertTrue(conversions.get("Collection").contains("EnumSet"),
+                    "'Collection' should be convertible to 'EnumSet'");
         }
 
         @Test
-        @DisplayName("getSupportedConversions includes Map to Enum conversion")
+        @DisplayName("getSupportedConversions includes Map to Enum and EnumSet conversions")
         void testGetSupportedConversionsIncludesMapToEnum() {
             Map<String, Set<String>> conversions = Converter.getSupportedConversions();
 
             assertTrue(conversions.containsKey("Map"),
                     "getSupportedConversions should contain 'Map' as a source");
-            assertTrue(conversions.get("Map").contains("Enum"),
-                    "'Map' should be convertible to 'Enum' (creates EnumSet from keySet)");
+            assertTrue(conversions.get("Map").containsAll(Arrays.asList("Enum", "EnumSet")),
+                    "'Map' should be convertible to 'Enum' ({name: ...}) and to 'EnumSet' (its keys)");
         }
     }
 

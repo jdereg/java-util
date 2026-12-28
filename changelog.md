@@ -1,13 +1,18 @@
 ### Revision History
 
-#### 4.120.0 - 2026-12-26
-**Upgrading from 4.119.0 -- what can change a result.** Five entries below say "Action may be needed", and to whom:
+#### 4.120.0 - 2026-12-28
+**Upgrading from 4.119.0 -- what can change a result.** Six entries below say "Action may be needed", and to whom:
 text for a `java.sql.Date` that names no day of the calendar is refused, java-util no longer sets the format of the
 JVM's console, what a collection cannot hold is an `IllegalArgumentException` where it was another exception, and so is
 a map key that the map asked for cannot hold, where the entry was left out. `FileInputStream` and `FileReader` are
-refused by name.
+refused by name. A list converted to an enum class is refused: ask for an `EnumSet<Day>`.
 
 * **BUILD**: Test scope: `json-io` 4.118.0 → **4.119.0**, released alongside java-util 4.119.0.
+* **FEATURE**: **`Converter` makes an `EnumSet` by its type, and an enum class is one constant.** `EnumSet<Day> days = converter.convert(list, new TypeHolder<EnumSet<Day>>() {}.getType())`, with no cast. `TypeHolder`, new, says any generic type in code: `new TypeHolder<List<LocalDate>>() {}.getType()`.
+  * **Action may be needed** if you convert an array, a collection or a map to an enum class: `(EnumSet<Day>)(Object) converter.convert(list, Day.class)`. It gave an `EnumSet` where a `Day` was promised, a `ClassCastException` for whoever took it at its word. It is now an `IllegalArgumentException` that gives the line to write. `convert(Object, Type)` makes the same `EnumSet` since 4.118.0; what only the old form did -- leave out nulls, take a map's keys -- it does now too.
+  * New to an enum: a `Character` (`'S'` to `Size.S`), another enum's constant, by its name, and a `Map` with a `value`. Null converts to null, as it does for other classes; it was refused.
+  * json-io 4.119.0 and older read an `EnumSet` asked for by its enum, `asClass(Day.class)`, with the old conversion. Use json-io 4.120.0 with this version, or ask for `asType(new TypeHolder<EnumSet<Day>>() {})`.
+  * `allSupportedConversions()` lists `EnumSet`, no longer `Enum`, for an array and a collection. `ConverterEnumTargetTest` (8), `TypeHolderTest` (2).
 * **SECURITY**: 18 classes of widely used libraries, and BouncyCastle's `crypto.examples` package, are refused by name. A document that named one of them made the server fetch a URL of the sender's choice (Spring's `ResourcePropertySource`, Tomcat's `PEMFile`, JDOM's `XSLTransformer`), empty a file (Logback's `ResilientFileOutputStream`, commons-io's `FileWriterWithEncoding`, commons-compress's `ZipArchiveOutputStream`), or shut down (`DESExample`, in BouncyCastle's `bcprov-jdk18on` 1.81, calls `System.exit()`). Found by naming 6,672 classes of 182 jars in JSON. No such list is complete: for input you do not trust, use json-io's `toMaps()`.
 * **SECURITY**: a document that names `java.io.FileInputStream` or `java.io.FileReader` no longer gets the file it names opened. `ClassUtilities.forName()`, `newInstance()` and `SecurityChecker` refuse both, and their subclasses, with a `SecurityException`, as they refuse `RandomAccessFile`, `ZipFile` and the classes that write a file. The file was opened for reading and stayed open until the object was collected; its content was not sent back, but it was there for whatever the object was handed to. **Action may be needed** if you name one of the two through `ClassUtilities` or in json-io's `@type`: open the file yourself, or call `ClassUtilities.SecurityChecker.allowClass("java.io.FileInputStream")` where the names come from you. `File` and `Path` are read as before.
 * **BUG FIX**: `TypeUtilities.resolveType()` gives the right arguments for a type of the class that declares it. `Node<T> next` of a `Node<Item>` was a `Node<Object>`, and the `Pair<B, A>` of a `Pair<String, Integer>` a `Pair<String, Integer>`: a type's arguments were resolved against that type itself, where they are written in the class that declares the field. So was the owner of an inner class (`Outer<T>.Inner`). json-io, which asks this for each field of a generic class, read the `value` of the second and later nodes of a chain of `Node<Item>` as a `JsonObject`. `TypeUtilitiesOwnClassArgumentTest` (4).

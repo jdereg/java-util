@@ -23,6 +23,8 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 
+import com.cedarsoftware.util.TypeHolder;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -31,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The Converter's "is this supported?" methods answer; they do not throw. Two things made them throw:
  * <ul>
- *   <li>An EnumSet target: isContainerConversionSupported() threw "specify the Enum class", and
+ *   <li>An EnumSet target: isContainerConversionSupported() threw "specify the Enum", and
  *       isConversionSupportedFor() through it -- for every array, collection or map source.</li>
  *   <li>A sort: the inheritance pairs were ordered by a comparator mixing assignability (which orders only related
  *       types) with inheritance distance -- not transitive, so TimSort threw "Comparison method violates its general
@@ -88,10 +90,10 @@ class ConverterQueriesAnswerTest {
 
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                 () -> converter.convert(new String[]{"SECONDS"}, EnumSet.class));
-        assertTrue(e.getMessage().contains("specify the Enum class"), e.getMessage());
+        assertTrue(e.getMessage().contains("specify the Enum it holds"), e.getMessage());
 
-        // The way it can be converted: name the enum class
-        Object set = converter.convert(new String[]{"SECONDS"}, TimeUnit.class);
+        // The way it can be converted: name the type
+        Object set = converter.convert(new String[]{"SECONDS"}, new TypeHolder<EnumSet<TimeUnit>>() {}.getType());
         assertEquals(EnumSet.of(TimeUnit.SECONDS), set);
     }
 

@@ -1,9 +1,11 @@
 package com.cedarsoftware.util.convert;
 
+import java.lang.reflect.Type;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 
+import com.cedarsoftware.util.TypeHolder;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -13,9 +15,12 @@ class ConverterCollectionSupportTest {
 
     private enum Day { MONDAY, TUESDAY }
 
+    /** An enum class is one constant; a set of them is the type EnumSet<Day>. */
     @Test
-    void enumTargetSupportedFromCollection() {
-        assertTrue(Converter.isContainerConversionSupported(List.class, Day.class));
+    void enumSetSupportedFromCollection() {
+        assertFalse(Converter.isContainerConversionSupported(List.class, Day.class));
+        assertTrue(new Converter(new DefaultConverterOptions())
+                .isConversionSupportedFor((Type) List.class, new TypeHolder<EnumSet<Day>>() {}.getType()));
     }
 
     @Test

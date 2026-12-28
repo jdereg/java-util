@@ -511,7 +511,7 @@ class ConverterEverythingTest {
                 { DayOfWeek.FRIDAY, mapOf("name", DayOfWeek.FRIDAY.name())},
         });
         TEST_DB.put(pair(Map.class, Enum.class), new Object[][]{
-                { mapOf("name", "funky bunch"), new IllegalArgumentException("Unsupported conversion, source type [UnmodifiableMap ({name=funky bunch})] target type 'Enum'")},
+                { mapOf("name", "funky bunch"), new IllegalArgumentException("Cannot convert Map to abstract Enum.class")},
         });
 
         // String → Enum (by name) - fails for abstract Enum.class target

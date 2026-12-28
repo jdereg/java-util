@@ -1136,6 +1136,13 @@ final class MapConversions {
         return sb.toString();
     }
 
+    /** What the map holds under the first of the keys that has something; an IllegalArgumentException names them if none. */
+    @SuppressWarnings("unchecked")
+    static Object valueIn(Map<?, ?> map, Class<?> type, String[] keys) {
+        Object value = getValue((Map<String, Object>) map, keys);
+        return value == NO_MATCH ? fromMap(type, keys) : value;
+    }
+
     private static Object getValue(Map<String, Object> map, String[] keys) {
         String hadKey = null;
         Object value;

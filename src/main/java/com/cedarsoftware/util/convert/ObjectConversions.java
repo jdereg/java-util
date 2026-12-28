@@ -12,7 +12,17 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicIntegerArray;
+import java.util.concurrent.atomic.AtomicLongArray;
+import java.util.concurrent.atomic.AtomicMarkableReference;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicReferenceArray;
+import java.util.concurrent.atomic.AtomicStampedReference;
 
 import com.cedarsoftware.util.ArrayUtilities;
 import com.cedarsoftware.util.ClassUtilities;
@@ -97,7 +107,8 @@ final class ObjectConversions {
         Map<Object, Frame> converted = new IdentityHashMap<>(8);
         Deque<Frame> path = new ArrayDeque<>(8);
         Map<String, Object> rootMap = new LinkedHashMap<>();
-        Frame root = new Frame(rootObj, rootMap);
+        Map<String, Object> held = heldBy(rootObj);
+        Frame root = held == null ? new Frame(rootObj, rootMap) : new Frame(rootObj, held, rootMap);
         converted.put(rootObj, root);
         path.push(root);
 
@@ -131,6 +142,58 @@ final class ObjectConversions {
             frame.put(out);
         }
         return rootMap;
+    }
+
+    /**
+     * What a JDK class that holds something for others holds, by the names its Map gives: its fields cannot be read on
+     * JDK 9 and later, which made an empty Map of it. Null for any other class. Nothing held, or null, has no entry, as
+     * a null field has none.
+     */
+    private static Map<String, Object> heldBy(Object holder) {
+        if (holder.getClass().getClassLoader() != null) {
+            return null;
+        }
+        Map<String, Object> held = new LinkedHashMap<>(4);
+        if (holder instanceof Optional) {
+            hold(held, MapConversions.VALUE, ((Optional<?>) holder).orElse(null));
+        } else if (holder instanceof OptionalInt) {
+            OptionalInt optional = (OptionalInt) holder;
+            hold(held, MapConversions.VALUE, optional.isPresent() ? optional.getAsInt() : null);
+        } else if (holder instanceof OptionalLong) {
+            OptionalLong optional = (OptionalLong) holder;
+            hold(held, MapConversions.VALUE, optional.isPresent() ? optional.getAsLong() : null);
+        } else if (holder instanceof OptionalDouble) {
+            OptionalDouble optional = (OptionalDouble) holder;
+            hold(held, MapConversions.VALUE, optional.isPresent() ? optional.getAsDouble() : null);
+        } else if (holder instanceof AtomicReference) {
+            hold(held, MapConversions.VALUE, ((AtomicReference<?>) holder).get());
+        } else if (holder instanceof AtomicIntegerArray) {
+            hold(held, MapConversions.VALUE, UniversalConversions.atomicIntegerArrayToIntArray(holder, null));
+        } else if (holder instanceof AtomicLongArray) {
+            hold(held, MapConversions.VALUE, UniversalConversions.atomicLongArrayToLongArray(holder, null));
+        } else if (holder instanceof AtomicReferenceArray) {
+            hold(held, MapConversions.VALUE, UniversalConversions.atomicReferenceArrayToObjectArray(holder, null));
+        } else if (holder instanceof AtomicStampedReference) {
+            int[] stamp = new int[1];
+            hold(held, "reference", ((AtomicStampedReference<?>) holder).get(stamp));
+            held.put("stamp", stamp[0]);
+        } else if (holder instanceof AtomicMarkableReference) {
+            boolean[] mark = new boolean[1];
+            hold(held, "reference", ((AtomicMarkableReference<?>) holder).get(mark));
+            held.put("mark", mark[0]);
+        } else if (holder instanceof Map.Entry) {
+            hold(held, "key", ((Map.Entry<?, ?>) holder).getKey());
+            hold(held, MapConversions.VALUE, ((Map.Entry<?, ?>) holder).getValue());
+        } else {
+            return null;
+        }
+        return held;
+    }
+
+    private static void hold(Map<String, Object> held, String name, Object value) {
+        if (value != null) {
+            held.put(name, value);
+        }
     }
 
     private static Object recordToMap(Object record, Converter converter) {
@@ -200,6 +263,13 @@ final class ObjectConversions {
             this.children = java.util.Collections.emptyIterator();
         }
 
+        /** The object converted, as what it holds ({@link #heldBy}) rather than its fields. */
+        Frame(Object source, Map<String, Object> held, Map<String, Object> rootMap) {
+            this.source = source;
+            this.container = rootMap;
+            this.kind = ENTRIES;
+            this.children = held.entrySet().iterator();
+        }
 
         Frame(Object source, Map<String, Object> rootMap) {
             this.source = source;

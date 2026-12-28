@@ -1880,7 +1880,9 @@ public class DeepEquals {
      * <p>
      * You can use it for generating your own hashCodes() on complex items, but understand that
      * it *always* calls an instance's hashCode() method if it has one that overrides the
-     * hashCode() method defined on Object.class.
+     * hashCode() method defined on Object.class. So in a class's own hashCode(), give it the
+     * fields, {@code deepHashCode(new Object[] {name, lines})}: {@code deepHashCode(this)} there
+     * calls itself without end.
      * </p>
      * @param obj the object to hash, may be {@code null}
      * @return an integer representing the object's deep hash code

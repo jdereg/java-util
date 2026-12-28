@@ -4674,12 +4674,24 @@ if (!DeepEquals.deepEquals(obj1, obj2, options)) {
 // Generate hash code for complex objects
 int hash = DeepEquals.deepHashCode(complexObject);
 
-// Use in custom hashCode() implementation
+// Use in a class's own equals() and hashCode(): give them the fields, never "this"
+@Override
+public boolean equals(Object other) {
+    return other instanceof Order && DeepEquals.deepEquals(fields(), ((Order) other).fields());
+}
+
 @Override
 public int hashCode() {
-    return DeepEquals.deepHashCode(this);
+    return DeepEquals.deepHashCode(fields());
+}
+
+private Object[] fields() {
+    return new Object[] {customer, lines, total};
 }
 ```
+`deepHashCode()` and `deepEquals()` call an object's own `hashCode()` and `equals()` where it has them. So
+`hashCode() { return DeepEquals.deepHashCode(this); }` calls itself without end, and is a `StackOverflowError`; so is
+`equals()` with `DeepEquals.deepEquals(this, other)`.
 
 ### Comparison Support
 
@@ -4848,10 +4860,10 @@ if (!DeepEquals.deepEquals(obj1, obj2, options)) {
     // Handle difference
 }
 
-// Generate consistent hash codes
+// Generate a hash code for a class: of its fields, never of "this", which would call hashCode() without end
 @Override
 public int hashCode() {
-    return DeepEquals.deepHashCode(this);
+    return DeepEquals.deepHashCode(new Object[] {customer, lines, total});
 }
 ```
 

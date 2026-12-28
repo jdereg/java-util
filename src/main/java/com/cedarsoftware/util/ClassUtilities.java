@@ -4694,6 +4694,7 @@ public class ClassUtilities {
                 // ZipFile, which open one too, are refused above and below.
                 "java.io.FileInputStream",
                 "java.io.FileReader",
+                "java.util.Scanner",                 // (File) / (Path)
 
                 // --- Constructors that DELETE an attacker-named file: ZipFile's OPEN_DELETE mode.
                 // Covers java.util.jar.JarFile through the supertype walk.
@@ -4728,8 +4729,10 @@ public class ClassUtilities {
                 "java.util.logging.Handler",
                 "java.util.logging.LogManager",
 
-                // --- Constructors that start a thread: one payload can start thousands ---
+                // --- Constructors that start a thread: one payload can start thousands. A Thread waits for its start(),
+                // which a subclass's constructor may call; it is no data in any case
                 "java.util.Timer",
+                "java.lang.Thread",
 
                 // --- Public constructors that a JSON object's values reach. A JDK constructor's parameters carry
                 // no names, so newInstance() falls back to matching the values to a constructor by type: an

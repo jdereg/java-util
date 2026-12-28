@@ -9,6 +9,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Random;
+import java.util.Scanner;
+import java.util.concurrent.ForkJoinWorkerThread;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -191,12 +194,12 @@ class ClassUtilitiesIndirectLoaderSecurityTest {
                 .isTrue();
     }
 
-    /** To read a file is refused as to write one is: up to 4.119.0 these two opened the file they were given. */
+    /** To read a file is refused as to write one is: up to 4.119.0 these opened the file they were given. */
     @Test
     void aClassThatOpensAFileForReadingIsRefused(@TempDir Path dir) throws Exception {
         Path file = Files.write(dir.resolve("private.txt"), "private".getBytes(StandardCharsets.UTF_8));
 
-        for (Class<?> c : new Class<?>[] {FileInputStream.class, FileReader.class}) {
+        for (Class<?> c : new Class<?>[] {FileInputStream.class, FileReader.class, Scanner.class}) {
             assertThatThrownBy(() -> ClassUtilities.forName(c.getName(), getClass().getClassLoader()))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining(c.getName());
@@ -212,6 +215,25 @@ class ClassUtilitiesIndirectLoaderSecurityTest {
                 named("name", file.toString()))) {
             assertThat(in.read()).isEqualTo('p');
         }
+    }
+
+    static class Worker extends Thread {
+    }
+
+    /** A thread is no data; a Timer, whose constructor starts one, was refused before. Random is data, and stays. */
+    @Test
+    void aThreadIsRefused() {
+        for (Class<?> c : new Class<?>[] {Thread.class, Worker.class, ForkJoinWorkerThread.class}) {
+            assertThatThrownBy(() -> ClassUtilities.forName(c.getName(), getClass().getClassLoader()))
+                    .isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> ClassUtilities.newInstance(c, named("name", "worker")))
+                    .isInstanceOf(SecurityException.class);
+        }
+        assertThat(ClassUtilities.newInstance(Random.class, null)).isInstanceOf(Random.class);
+
+        ClassUtilities.SecurityChecker.allowClass(Worker.class.getName());      // an application's own, on its word
+        assertThat(ClassUtilities.newInstance(Worker.class, null)).isInstanceOf(Worker.class);
+        assertThatThrownBy(() -> ClassUtilities.newInstance(Thread.class, null)).isInstanceOf(SecurityException.class);
     }
 
     // ========== Ordinary data classes must remain constructible ==========

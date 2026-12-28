@@ -8191,10 +8191,10 @@ capability:
 | Dynamic proxies | `java.lang.reflect.Proxy` (every `$Proxy` class, on every JDK), `java.beans.EventHandler` |
 | Network I/O in a constructor | `Socket`, `ServerSocket`, `DatagramSocket`, `URLConnection`, `InetSocketAddress` (resolves the host) |
 | File create/truncate in a constructor | `FileOutputStream`, `FileWriter`, `RandomAccessFile`, `PrintStream`, `PrintWriter`, `java.util.Formatter`, `FileImageOutputStream` |
-| File opened for reading in a constructor | `FileInputStream`, `FileReader` |
+| File opened for reading in a constructor | `FileInputStream`, `FileReader`, `java.util.Scanner` |
 | File delete in a constructor | `java.util.zip.ZipFile` (its `OPEN_DELETE` mode), and so `JarFile` |
 | Logging | `java.util.logging.Handler` (every handler: `FileHandler` opens a file, `SocketHandler` a socket), `LogManager` |
-| Thread start in a constructor | `java.util.Timer` |
+| Threads | `java.util.Timer` (its constructor starts one), `Thread` and every subclass |
 | Code execution / diagnostics | `jdk.jshell.*`, `jdk.jfr.*`, `jdk.management.jfr.*` |
 | Preferences store | `java.util.prefs.*` |
 | Constructors a JSON object's values reach, matched by type (a JDK constructor has no parameter names), that act on their own | `javax.swing.*` (`JEditorPane(String url)` fetches the URL, `ImageIcon(String)` loads an image; also refuses Swing's data types and any class that implements a Swing interface), `java.awt.Component` and `java.awt.MenuComponent` (every AWT and Swing component and menu, and subclasses), `java.awt.SplashScreen`, `javax.management.modelmbean.DescriptorSupport` (builds any class named in its text), `java.awt.datatransfer.DataFlavor` (loads and initializes a named class), `javax.imageio.stream.*` (creates temp files, opens a named file), `javax.security.auth.kerberos.KerberosPrincipal` (DNS lookups). `Point`, `Color`, `Rectangle`, `Dimension`, `Insets`, `Font` and `java.awt.geom.*` are not blocked |
@@ -8210,8 +8210,8 @@ classes that merely extend or implement an internal type (`java.nio.DirectByteBu
 resolvable: `sun.util.calendar.ZoneInfo` (a `TimeZone`), `sun.nio.fs.UnixPath` /
 `sun.nio.fs.WindowsPath` (a `Path`), and the `sun.nio.cs.*` `Charset` implementations.
 
-A class whose constructor opens a file is refused, for reading as for writing. (`FileInputStream` and
-`FileReader` were allowed up to 4.119.0.) `File` and `Path` are not blocked: they only name a file.
+A class whose constructor opens a file is refused, for reading as for writing. (`FileInputStream`,
+`FileReader` and `Scanner` were allowed up to 4.119.0, and so was `Thread`.) `File` and `Path` are not blocked: they only name a file.
 
 **Precedence**, highest first:
 1. An explicit unblock matching the class or a supertype.

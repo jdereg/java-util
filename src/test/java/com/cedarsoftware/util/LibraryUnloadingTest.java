@@ -1,5 +1,6 @@
 package com.cedarsoftware.util;
 
+import java.io.File;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Type;
 import java.net.URL;
@@ -133,7 +134,7 @@ class LibraryUnloadingTest {
             ClassUtilities.getClassLoader(java.sql.Timestamp.class);    // on JDK 9+ not a class of the JVM's own loader
             check(((Basket) ClassUtilities.newInstance(CONVERTER, Basket.class, null)).items.isEmpty());
             ClassUtilities.newInstance(CONVERTER, StringBuilder.class, "text");
-            ClassUtilities.newInstance(CONVERTER, Thread.class, Arrays.asList(null, "name"));
+            ClassUtilities.newInstance(CONVERTER, File.class, Arrays.asList(null, "name"));
 
             Map<Object, Object> compact = CompactMap.builder().caseSensitive(false).compactSize(3).insertionOrder()
                     .build();

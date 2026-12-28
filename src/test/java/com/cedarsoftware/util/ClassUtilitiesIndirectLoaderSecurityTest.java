@@ -163,6 +163,23 @@ class ClassUtilitiesIndirectLoaderSecurityTest {
     }
 
     /**
+     * Classes of widely used libraries whose constructor fetches the URL it is given, empties the file, or ends the
+     * JVM. By name: java-util does not depend on them.
+     */
+    @Test
+    void librariesClassesThatDoTheSameAreRefused() {
+        for (String name : new String[] {"org.springframework.core.io.support.ResourcePropertySource",
+                "org.apache.tomcat.util.net.jsse.PEMFile", "org.jdom2.transform.XSLTransformer",
+                "ch.qos.logback.core.recovery.ResilientFileOutputStream",
+                "org.apache.commons.io.output.FileWriterWithEncoding",
+                "org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream",
+                "org.bouncycastle.crypto.examples.DESExample"}) {
+            assertThat(ClassUtilities.SecurityChecker.isSecurityBlockedName(name)).as(name).isTrue();
+            assertThatThrownBy(() -> ClassUtilities.forName(name, null)).isInstanceOf(SecurityException.class);
+        }
+    }
+
+    /**
      * {@code verifyClass} previously applied only exact names and supertypes; the package prefixes
      * lived in {@code isSecurityBlockedName} and were consulted only when loading by name. A class
      * already in hand from a blocked package therefore passed.

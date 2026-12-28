@@ -4699,6 +4699,29 @@ public class ClassUtilities {
                 // Covers java.util.jar.JarFile through the supertype walk.
                 "java.util.zip.ZipFile",
 
+                // --- Libraries' classes whose constructor does one of these: found by naming each class of 182 widely
+                // used jars in JSON. Such a list is never complete; toMaps() builds no object at all.
+                //   They fetch the URL they are given ...
+                "org.springframework.core.io.support.ResourcePropertySource",
+                "org.apache.catalina.valves.rewrite.RandomizedTextRewriteMap",
+                "org.apache.tomcat.util.net.jsse.PEMFile",
+                "org.bouncycastle.jcajce.provider.drbg.DRBG$URLSeededEntropySourceProvider",
+                "org.jdom2.transform.XSLTransformer",
+                "org.jdom2.input.sax.AbstractReaderXSDFactory",
+                "com.ctc.wstx.shaded.msv.org_isorelax.catalog.RELAXCatalog",
+                "com.ctc.wstx.shaded.msv_core.verifier.jaxp.SAXParserFactoryImpl",
+                "aQute.bnd.osgi.repository.XMLResourceParser",
+                "aQute.bnd.maven.MavenDependencyGraph$Artifact",
+                "org.eclipse.sisu.space.ZipEntryIterator",
+                //   ... or empty the file
+                "ch.qos.logback.core.recovery.ResilientFileOutputStream",
+                "org.apache.commons.io.output.FileWriterWithEncoding",
+                "org.apache.commons.io.output.XmlStreamWriter",
+                "org.apache.commons.compress.archivers.sevenz.SevenZOutputFile",
+                "org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream",
+                "org.apache.commons.compress.parallel.FileBasedScatterGatherBackingStore",
+                "org.HdrHistogram.HistogramLogWriter",
+
                 // --- Logging: a Handler's constructor opens a log file (FileHandler, plus its .lck
                 // file) or a socket (SocketHandler); the root name covers the whole family. The
                 // LogManager constructor registers a JVM shutdown hook.
@@ -4751,6 +4774,7 @@ public class ClassUtilities {
                 "javax.swing.",              // Swing: JEditorPane(String url) fetches the URL; ImageIcon(String)
                                              // loads an image. Also refuses Swing's data types and any class
                                              // that implements a Swing interface (TableModel, TreeNode, ...)
+                "org.bouncycastle.crypto.examples.",   // DESExample's constructor ends the JVM: System.exit()
                 "javax.imageio.stream."      // FileCacheImageInputStream creates a temp file that may never be
                                              // deleted; FileImageInputStream(File) opens any named file
         ));

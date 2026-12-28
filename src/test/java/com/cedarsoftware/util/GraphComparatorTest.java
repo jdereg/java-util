@@ -1496,10 +1496,9 @@ public class GraphComparatorTest
         assertEquals(delta.getFieldName(), "addresses");
 
         List<GraphComparator.DeltaError> errors = GraphComparator.applyDelta(emps[0], deltas, getIdFetcher(), GraphComparator.getJavaDeltaProcessor());
-        assertTrue(errors.size() == 1);
-        GraphComparator.DeltaError error = errors.get(0);
-        assertTrue(error.getError().contains("OBJECT_FIELD_TYPE_CHANGED"));
-        assertTrue(error.getError().contains("failed"));
+        assertTrue(errors.isEmpty());
+        assertTrue(emps[0].addresses instanceof ArrayList);
+        assertTrue(DeepEquals.deepEquals(emps[0], empTarget));
     }
 
     @Test

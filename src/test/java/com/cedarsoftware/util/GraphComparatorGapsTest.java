@@ -347,9 +347,8 @@ class GraphComparatorGapsTest
     }
 
     @Test
-    void aTypeChangeIsReportedAsAnErrorWhenAppliedAndChangesNothing()
+    void aTypeChangeIsApplied()
     {
-        // the Java delta processor leaves a change of type to the caller: it applies nothing and says so
         Node source = new Node(1, "a");
         Node target = new Node(1, "a");
         source.any = "text";
@@ -359,11 +358,23 @@ class GraphComparatorGapsTest
 
         List<GraphComparator.DeltaError> errors = GraphComparator.applyDelta(source, deltas, idFetcher(),
                 GraphComparator.getJavaDeltaProcessor());
+        assertTrue(errors.isEmpty(), errors.toString());
+        assertEquals(5, source.any);
+    }
+
+    @Test
+    void aTypeChangeThatTheFieldCannotHoldOrThatNamesNoValueIsAnErrorAndChangesNothing()
+    {
+        Node source = new Node(1, "a");
+        List<GraphComparator.DeltaError> errors = apply(source,
+                delta(GraphComparator.Delta.Command.OBJECT_FIELD_TYPE_CHANGED, 1L, "label", null, 5));
         assertEquals(1, errors.size());
-        assertTrue(errors.get(0).getError().contains("OBJECT_FIELD_TYPE_CHANGED failed, field: any, obj id: 1"),
-                errors.get(0).getError());
-        assertEquals("any", errors.get(0).getPath());
-        assertEquals("text", source.any);
+        assertTrue(errors.get(0).getError().contains("OBJECT_FIELD_TYPE_CHANGED failed"), errors.get(0).getError());
+        assertTrue(errors.get(0).getError().contains("label"), errors.get(0).getError());
+
+        errors = apply(source, delta(GraphComparator.Delta.Command.OBJECT_FIELD_TYPE_CHANGED, 1L, "label", null, null));
+        assertEquals("OBJECT_FIELD_TYPE_CHANGED failed, field: label, obj id: 1", errors.get(0).getError());
+        assertEquals("a", source.label);
     }
 
     @Test

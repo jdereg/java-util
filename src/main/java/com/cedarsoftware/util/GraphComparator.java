@@ -356,7 +356,7 @@ public class GraphComparator
         /** Remove an orphaned object from the graph. */
         void processObjectOrphan(Object srcValue, Field field, Delta delta);
 
-        /** Change the type of an object reference. */
+        /** Assign a field value of another class than the field's present value. */
         void processObjectTypeChanged(Object srcValue, Field field, Delta delta);
 
         /** Add a value to a {@link java.util.Set}. */
@@ -533,21 +533,13 @@ public class GraphComparator
                 continue;
             }
 
-            // Cache class lookups - getClass() is called multiple times below
             Class<?> srcValueClass = srcValue.getClass();
-            Class<?> targetValueClass = targetValue.getClass();
 
-            if (!srcValueClass.equals(targetValueClass))
-            {   // Must be same class when not a Map, Set, List.  This allows comparison to
-                // ignore an ArrayList versus a LinkedList (only the contents will be checked).
-                if (!((srcValue instanceof Map && targetValue instanceof Map) ||
-                        (srcValue instanceof Set && targetValue instanceof Set) ||
-                        (srcValue instanceof List && targetValue instanceof List)))
-                {
-                    delta.setCmd(OBJECT_FIELD_TYPE_CHANGED);
-                    deltas.add(delta);
-                    continue;
-                }
+            if (!isSameKind(srcValue, targetValue))
+            {
+                delta.setCmd(OBJECT_FIELD_TYPE_CHANGED);
+                deltas.add(delta);
+                continue;
             }
 
             if (isLogicalPrimitive(srcValueClass))
@@ -671,9 +663,17 @@ public class GraphComparator
     }
 
     /**
-     * @return boolean true if the passed in object is a 'Logical' primitive.  Logical primitive is defined
-     * as all primitives plus primitive wrappers, String, Date, Calendar, Number, or Character
+     * @return true if the two are of one class, or both a Map, a Set or a List.  This allows comparison to ignore an
+     * ArrayList versus a LinkedList (only the contents will be checked).
      */
+    private static boolean isSameKind(Object srcValue, Object targetValue)
+    {
+        return srcValue.getClass() == targetValue.getClass() ||
+                (srcValue instanceof Map && targetValue instanceof Map) ||
+                (srcValue instanceof Set && targetValue instanceof Set) ||
+                (srcValue instanceof List && targetValue instanceof List);
+    }
+
     private static Delta atPath(Delta delta, String path)
     {
         delta.path = path;
@@ -698,6 +698,10 @@ public class GraphComparator
         return parentPath + '[' + key + ']';
     }
 
+    /**
+     * @return boolean true if the passed in object is a 'Logical' primitive.  Logical primitive is defined
+     * as all primitives plus primitive wrappers, String, Date, Calendar, Number, or Character
+     */
     private static boolean isLogicalPrimitive(Class<?> c)
     {
         return c.isPrimitive() ||
@@ -846,7 +850,7 @@ public class GraphComparator
                     Object srcId = resolveId(srcValue, idFetcher, idCache);
                     Object targetId = resolveId(targetValue, idFetcher, idCache);
                     if (srcId != NO_ID && targetId != NO_ID) {
-                        if (targetId.equals(srcId)) {
+                        if (targetId.equals(srcId) && isSameKind(srcValue, targetValue)) {
                             stack.push(atPath(new Delta(delta.id, delta.fieldName, srcPtr, srcValue, targetValue, i), elementPath(delta.getPath(), i)));
                         } else {
                             copyArrayElement(delta, deltas, srcPtr, srcValue, targetValue, i);
@@ -899,11 +903,11 @@ public class GraphComparator
             Object srcId = resolveId(srcValue, idFetcher, idCache);
             if (srcId != NO_ID)
             {   // Only map non-null source array elements
-                srcIdToValue.put(srcId, srcValue);
-
-                if (targetIdToValue.containsKey(srcId))
+                Object targetValue = targetIdToValue.get(srcId);
+                if (targetValue != null && isSameKind(srcValue, targetValue))
                 {   // Queue item for deep, field level check as the object is still there (it's fields could have changed).
-                    stack.push(atPath(new Delta(delta.id, delta.fieldName, srcPtr, srcValue, targetIdToValue.get(srcId), null),
+                    srcIdToValue.put(srcId, srcValue);
+                    stack.push(atPath(new Delta(delta.id, delta.fieldName, srcPtr, srcValue, targetValue, null),
                             entryPath(delta.getPath(), srcId)));
                 }
                 else
@@ -987,12 +991,13 @@ public class GraphComparator
                     Object targetId = resolveId(targetValue, idFetcher, idCache);
                     if (srcId != NO_ID && targetId != NO_ID)
                     {
-                        if (srcId.equals(targetId))
+                        if (srcId.equals(targetId) && isSameKind(srcValue, targetValue))
                         {
                             stack.push(atPath(new Delta(delta.id, delta.fieldName, srcPtr, srcValue, targetValue, null), entryPath(delta.getPath(), srcKey)));
                         }
                         else
-                        {   // Different ID associated to same key, must create PUT command to overwrite source value associated to key
+                        {   // Different ID (or class) associated to same key, must create PUT command to overwrite the
+                            // source value associated to key
                             addMapPutDelta(delta, deltas, srcPtr, srcValue, targetValue, srcKey);
                         }
                     }
@@ -1073,13 +1078,13 @@ public class GraphComparator
 
                     if (srcId != NO_ID && targetId != NO_ID)
                     {
-                        if (targetId.equals(srcId))
+                        if (targetId.equals(srcId) && isSameKind(srcValue, targetValue))
                         {   // No need to copy, same object in same List position, but it's fields could have changed, so add the object to
                             // the stack for further graph delta comparison.
                             stack.push(atPath(new Delta(delta.id, delta.fieldName, srcPtr, srcValue, targetValue, i), elementPath(delta.getPath(), i)));
                         }
                         else
-                        {   // IDs do not match?  issue a set-element-command
+                        {   // IDs (or classes) do not match?  issue a set-element-command
                             copyListElement(delta, deltas, srcPtr, srcValue, targetValue, i);
                         }
                     }
@@ -1330,7 +1335,11 @@ public class GraphComparator
 
         public void processObjectTypeChanged(Object srcValue, Field field, Delta delta)
         {
-            throw new RuntimeException(delta.cmd + " failed, field: " + field.getName() + ", obj id: " + delta.id);
+            if (delta.targetValue == null)
+            {   // compare() assigns null with OBJECT_ASSIGN_FIELD
+                throw new RuntimeException(delta.cmd + " failed, field: " + field.getName() + ", obj id: " + delta.id);
+            }
+            processObjectAssignField(srcValue, field, delta);
         }
 
         public void processSetAdd(Object source, Field field, Delta delta)

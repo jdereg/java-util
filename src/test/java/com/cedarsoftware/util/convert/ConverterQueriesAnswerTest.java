@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 
-import com.cedarsoftware.util.TypeHolder;
+import com.cedarsoftware.util.GenericType;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -93,7 +93,7 @@ class ConverterQueriesAnswerTest {
         assertTrue(e.getMessage().contains("specify the Enum it holds"), e.getMessage());
 
         // The way it can be converted: name the type
-        Object set = converter.convert(new String[]{"SECONDS"}, new TypeHolder<EnumSet<TimeUnit>>() {}.getType());
+        Object set = converter.convert(new String[]{"SECONDS"}, new GenericType<EnumSet<TimeUnit>>() {}.getType());
         assertEquals(EnumSet.of(TimeUnit.SECONDS), set);
     }
 

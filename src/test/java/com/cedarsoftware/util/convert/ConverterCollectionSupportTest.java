@@ -5,7 +5,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 
-import com.cedarsoftware.util.TypeHolder;
+import com.cedarsoftware.util.GenericType;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -20,7 +20,7 @@ class ConverterCollectionSupportTest {
     void enumSetSupportedFromCollection() {
         assertFalse(Converter.isContainerConversionSupported(List.class, Day.class));
         assertTrue(new Converter(new DefaultConverterOptions())
-                .isConversionSupportedFor((Type) List.class, new TypeHolder<EnumSet<Day>>() {}.getType()));
+                .isConversionSupportedFor((Type) List.class, new GenericType<EnumSet<Day>>() {}.getType()));
     }
 
     @Test

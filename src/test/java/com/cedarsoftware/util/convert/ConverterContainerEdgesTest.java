@@ -3,7 +3,7 @@ package com.cedarsoftware.util.convert;
 import com.cedarsoftware.util.ConcurrentNavigableMapNullSafe;
 import com.cedarsoftware.util.ConcurrentNavigableSetNullSafe;
 import com.cedarsoftware.util.LRUCache;
-import com.cedarsoftware.util.TypeHolder;
+import com.cedarsoftware.util.GenericType;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Type;
@@ -166,7 +166,7 @@ class ConverterContainerEdgesTest {
     @Test
     void anEnumMapLeavesOutANullKeyAndCopiesAnEmptyOne() {
         Converter converter = newConverter();
-        Type type = new TypeHolder<EnumMap<Color, Integer>>() {
+        Type type = new GenericType<EnumMap<Color, Integer>>() {
         }.getType();
         for (Object none : new Object[]{null, "", "  "}) {
             Map<Object, Object> source = new LinkedHashMap<>();

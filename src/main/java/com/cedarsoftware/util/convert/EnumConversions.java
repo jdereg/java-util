@@ -187,7 +187,7 @@ final class EnumConversions {
 
     /** How to ask for a set of an enum's constants, for a message that says a class cannot. */
     static String enumSetExample(String enumName) {
-        return "convert to the type EnumSet<" + enumName + ">: convert(from, new TypeHolder<EnumSet<" + enumName
+        return "convert to the type EnumSet<" + enumName + ">: convert(from, new GenericType<EnumSet<" + enumName
                 + ">>() {}.getType())";
     }
 }

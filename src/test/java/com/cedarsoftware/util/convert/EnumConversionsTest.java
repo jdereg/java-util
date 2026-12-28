@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import com.cedarsoftware.util.TypeHolder;
+import com.cedarsoftware.util.GenericType;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -290,7 +290,7 @@ class EnumConversionsTest {
         Converter conv = new Converter(options);
 
         // "MONDAY" is 6 chars, exceeding the max of 5
-        assertThatThrownBy(() -> conv.convert(Arrays.asList("MONDAY"), new TypeHolder<EnumSet<Day>>() {}.getType()))
+        assertThatThrownBy(() -> conv.convert(Arrays.asList("MONDAY"), new GenericType<EnumSet<Day>>() {}.getType()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("too long");
     }
@@ -310,7 +310,7 @@ class EnumConversionsTest {
         Converter conv = new Converter(options);
 
         // "MONDAY" is 6 chars, within the limit of 10
-        EnumSet<Day> result = conv.convert(Arrays.asList("MONDAY"), new TypeHolder<EnumSet<Day>>() {}.getType());
+        EnumSet<Day> result = conv.convert(Arrays.asList("MONDAY"), new GenericType<EnumSet<Day>>() {}.getType());
         assertThat(result).contains(Day.MONDAY);
     }
 

@@ -34,30 +34,54 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *         See the License for the specific language governing permissions and
  *         limitations under the License.
  */
-class TypeHolderTest {
+class GenericTypeTest {
 
     @SuppressWarnings("unused")
     private Map<String, List<Integer>> field;
 
-    private static class Raw<T> extends TypeHolder<T> { }
+    /** As json-io's TypeHolder is one. */
+    private static class Holder<T> extends GenericType<T> {
+        Holder() { }
+
+        Holder(Type type) {
+            super(type);
+        }
+    }
+
+    private static class MapOf<K, V> extends GenericType<Map<K, V>> { }
+
+    private static class Names extends GenericType<List<String>> { }
 
     @Test
     void theTypeSaid() throws NoSuchFieldException {
-        ParameterizedType type = (ParameterizedType) new TypeHolder<EnumSet<TimeUnit>>() {}.getType();
+        ParameterizedType type = (ParameterizedType) new GenericType<EnumSet<TimeUnit>>() {}.getType();
         assertSame(EnumSet.class, type.getRawType());
         assertArrayEquals(new Type[] {TimeUnit.class}, type.getActualTypeArguments());
         assertEquals(getClass().getDeclaredField("field").getGenericType(),
-                new TypeHolder<Map<String, List<Integer>>>() {}.getType());
-        assertSame(String.class, new TypeHolder<String>() {}.getType());
-        assertSame(int[].class, TypeUtilities.getRawClass(new TypeHolder<int[]>() {}.getType()));
-        assertEquals("java.util.List<java.lang.String>", new TypeHolder<List<String>>() {}.toString());
+                new GenericType<Map<String, List<Integer>>>() {}.getType());
+        assertSame(String.class, new GenericType<String>() {}.getType());
+        assertSame(int[].class, TypeUtilities.getRawClass(new GenericType<int[]>() {}.getType()));
+        assertEquals("java.util.List<java.lang.String>", new GenericType<List<String>>() {}.toString());
     }
 
     @Test
     @SuppressWarnings("rawtypes")
     void noTypeSaid() {
-        assertTrue(assertThrows(IllegalArgumentException.class, () -> new TypeHolder() {})
-                .getMessage().contains("new TypeHolder<EnumSet<Day>>() {}"));
-        assertThrows(IllegalArgumentException.class, () -> new Raw<List<String>>() {});     // it would say T
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> new GenericType() {})
+                .getMessage().contains("new GenericType<EnumSet<Day>>() {}"));
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> new Holder() {})
+                .getMessage().contains("new Holder<EnumSet<Day>>() {}"));
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> new MapOf<String, Integer>() {})    // not String
+                .getMessage().contains("new GenericType<EnumSet<Day>>() {}"));
+        assertThrows(IllegalArgumentException.class, () -> new Names() {});
+    }
+
+    @Test
+    void aSubclassSaysItsType() {
+        Type list = new GenericType<List<String>>() {}.getType();
+        assertEquals(list, new Holder<List<String>>() {}.getType());
+        assertEquals(list, new Names().getType());
+        assertSame(list, new Holder<List<String>>(list).getType());
+        assertEquals("null", new Holder<String>(null).toString());
     }
 }

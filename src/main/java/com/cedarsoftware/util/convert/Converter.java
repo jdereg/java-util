@@ -188,9 +188,9 @@ import com.cedarsoftware.util.internal.ClassCache;
  *     Day friday = converter.convert("FRIDAY", Day.class);
  *     Day monday = converter.convert(0, Day.class);
  *
- *     // Convert an array or a Collection to an EnumSet: TypeHolder says of which Enum
+ *     // Convert an array or a Collection to an EnumSet: GenericType says of which Enum
  *     Object[] array = {Day.MONDAY, Day.WEDNESDAY, "FRIDAY", 5};
- *     EnumSet<Day> daySet = converter.convert(array, new TypeHolder<EnumSet<Day>>() {}.getType());
+ *     EnumSet<Day> daySet = converter.convert(array, new GenericType<EnumSet<Day>>() {}.getType());
  *
  *     // Add a custom conversion from String to CustomType
  *     converter.addConversion((from, conv) -> new CustomType(from), String.class, CustomType.class);
@@ -2325,9 +2325,9 @@ public final class Converter {
      *     UUID uuid = converter.convert(uuidMap, UUID.class);
      *     LOG.info("Converted UUID: " + uuid); // Output: Converted UUID: 00000000-075b-cd15-0000-0000003ade68
      *
-     *     // Example 6: Convert an array or a Collection to an EnumSet: TypeHolder says of which Enum
+     *     // Example 6: Convert an array or a Collection to an EnumSet: GenericType says of which Enum
      *     Object[] array = {Day.MONDAY, Day.WEDNESDAY, "FRIDAY", 5};
-     *     EnumSet<Day> daySet = converter.convert(array, new TypeHolder<EnumSet<Day>>() {}.getType());
+     *     EnumSet<Day> daySet = converter.convert(array, new GenericType<EnumSet<Day>>() {}.getType());
      *
      *     // Example 7: Register and Use a Custom Converter
      *     // Custom converter to convert String to CustomType
@@ -2530,8 +2530,8 @@ public final class Converter {
      * Type type = Invoice.class.getField("dueDates").getGenericType();     // List<LocalDate>
      * List<LocalDate> dates = converter.convert(Arrays.asList("2026-01-15", "2026-02-01"), type);
      *
-     * // Without a field that has the type, a TypeHolder says it
-     * EnumSet<Day> days = converter.convert(Arrays.asList("MONDAY", 4), new TypeHolder<EnumSet<Day>>() {}.getType());
+     * // Without a field that has the type, a GenericType says it
+     * EnumSet<Day> days = converter.convert(Arrays.asList("MONDAY", 4), new GenericType<EnumSet<Day>>() {}.getType());
      * }</pre>
      *
      * @param from   the value to convert; may be null

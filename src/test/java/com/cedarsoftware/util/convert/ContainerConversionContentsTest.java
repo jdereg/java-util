@@ -35,7 +35,7 @@ import com.cedarsoftware.util.CaseInsensitiveSet;
 import com.cedarsoftware.util.CompactSet;
 import com.cedarsoftware.util.ConcurrentNavigableSetNullSafe;
 import com.cedarsoftware.util.ConcurrentSet;
-import com.cedarsoftware.util.TypeHolder;
+import com.cedarsoftware.util.GenericType;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -313,7 +313,7 @@ class ContainerConversionContentsTest {
 
     @Test
     void setsOfAnEnum() {
-        Type colors = new TypeHolder<EnumSet<Color>>() {}.getType();
+        Type colors = new GenericType<EnumSet<Color>>() {}.getType();
         Object source = Arrays.asList("RED", " ", null, Collections.singletonMap("name", "GREEN"));
         assertEquals(EnumSet.allOf(Color.class), converter.convert(source, colors));
         assertThrows(IllegalArgumentException.class, () -> converter.convert(Arrays.asList("BLUE"), colors));

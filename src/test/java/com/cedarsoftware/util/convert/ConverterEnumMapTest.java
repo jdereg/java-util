@@ -6,7 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-import com.cedarsoftware.util.TypeHolder;
+import com.cedarsoftware.util.GenericType;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -37,7 +37,7 @@ class ConverterEnumMapTest {
     /** The constants a Map's keys name are an EnumSet: asked for by its type, as an enum class is one constant. */
     @Test
     void theKeysOfAMapAreAnEnumSet() {
-        Type units = new TypeHolder<EnumSet<TimeUnit>>() {}.getType();
+        Type units = new GenericType<EnumSet<TimeUnit>>() {}.getType();
         Map<String, Object> keys = new LinkedHashMap<>();
         keys.put("SECONDS", 1);
         keys.put("DAYS", 2);

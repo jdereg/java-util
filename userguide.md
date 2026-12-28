@@ -3651,9 +3651,9 @@ List<String> list = converter.convert(array, List.class);
 List<Integer> numbers = Arrays.asList(1, 2, 3);
 Integer[] numArray = converter.convert(numbers, Integer[].class);
 
-// Array or collection to EnumSet: a TypeHolder says of which enum
+// Array or collection to EnumSet: a GenericType says of which enum
 Object[] enumArray = {Day.MONDAY, "TUESDAY", 3};
-EnumSet<Day> days = converter.convert(enumArray, new TypeHolder<EnumSet<Day>>() {}.getType());
+EnumSet<Day> days = converter.convert(enumArray, new GenericType<EnumSet<Day>>() {}.getType());
 ```
 - An enum class, `Day.class`, is one constant: `convert(list, Day.class)` is an `IllegalArgumentException`. Until
   4.120.0 it gave an `EnumSet`, which needed a double cast.
@@ -3701,10 +3701,10 @@ Optional<UUID> account = converter.convert("123e4567-e89b-12d3-a456-426614174000
   container (`Comparable<String>`). Null is also converted as it is for the raw class, except that `Optional<X>` gives
   `Optional.empty()`.
 
-Where no field has the type, `com.cedarsoftware.util.TypeHolder` says it. Mind the braces: it is a small subclass, whose
+Where no field has the type, `com.cedarsoftware.util.GenericType` says it. Mind the braces: it is a small subclass, whose
 type argument Java keeps.
 ```java
-List<LocalDate> dates = converter.convert(texts, new TypeHolder<List<LocalDate>>() {}.getType());
+List<LocalDate> dates = converter.convert(texts, new GenericType<List<LocalDate>>() {}.getType());
 ```
 An `EnumSet<E>` can't hold null, so nulls and blank text are left out of it. It is made of a map's keys, too.
 
@@ -7365,7 +7365,7 @@ public static void setTypeResolveCache(Map<Map.Entry<Type, Type>, Type> cache);
 #### **Type Extraction and Resolution**
 ```java
 // Extract raw class from a parameterized type
-// (obtain a parameterized Type via reflection or a TypeHolder)
+// (obtain a parameterized Type via reflection or a GenericType)
 Type listType = MyClass.class.getDeclaredField("stringList").getGenericType();
 Class<?> raw = TypeUtilities.getRawClass(listType);
 // Expected: java.util.List

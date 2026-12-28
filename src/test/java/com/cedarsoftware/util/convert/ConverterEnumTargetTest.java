@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
-import com.cedarsoftware.util.TypeHolder;
+import com.cedarsoftware.util.GenericType;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -57,7 +57,7 @@ class ConverterEnumTargetTest {
         abstract int of(int a, int b);
     }
 
-    private static final Type SIZES = new TypeHolder<EnumSet<Size>>() {}.getType();
+    private static final Type SIZES = new GenericType<EnumSet<Size>>() {}.getType();
 
     private final Converter converter = new Converter(new DefaultConverterOptions());
 
@@ -106,7 +106,7 @@ class ConverterEnumTargetTest {
                 EnumSet.of(Size.S), new String[] {"S"}, new int[] {0}, "S".toCharArray(), new Size[] {Size.S}}) {
             IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                     () -> converter.convert(from, Size.class));
-            assertTrue(e.getMessage().contains("convert(from, new TypeHolder<EnumSet<Size>>() {}.getType())"),
+            assertTrue(e.getMessage().contains("convert(from, new GenericType<EnumSet<Size>>() {}.getType())"),
                     e.getMessage());
             assertFalse(converter.isConversionSupportedFor(from.getClass(), Size.class));
             assertFalse(Converter.isContainerConversionSupported(from.getClass(), Size.class));
@@ -128,7 +128,7 @@ class ConverterEnumTargetTest {
         EnumSet<Size> none = converter.convert(new ArrayList<>(), SIZES);
         assertTrue(none.isEmpty());
         assertTrue(none.add(Size.M));       // and it is a set of sizes
-        EnumSet<Op> ops = converter.convert(Arrays.asList("PLUS", 1), new TypeHolder<EnumSet<Op>>() {}.getType());
+        EnumSet<Op> ops = converter.convert(Arrays.asList("PLUS", 1), new GenericType<EnumSet<Op>>() {}.getType());
         assertEquals(EnumSet.allOf(Op.class), ops);
     }
 
@@ -144,7 +144,7 @@ class ConverterEnumTargetTest {
     /** A list of them with a null keeps it: only an EnumSet cannot hold one. */
     @Test
     void aListKeepsItsNulls() {
-        List<Size> sizes = converter.convert(Arrays.asList("S", null), new TypeHolder<List<Size>>() {}.getType());
+        List<Size> sizes = converter.convert(Arrays.asList("S", null), new GenericType<List<Size>>() {}.getType());
         assertEquals(Arrays.asList(Size.S, null), sizes);
     }
 
